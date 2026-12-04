@@ -40,7 +40,7 @@ fun main() = application {
     DesktopShared.setSystemFormatProviders()
     DesktopShared.setDefaultExceptionHandler()
     DesktopShared.startupJavaFX()
-    setVersionImpl { Triple("London Transport ETA", "0.1.0", 1) }
+    setVersionImpl { Triple("London Transport ETA", "0.1.1", 2) }
     Window(
         onCloseRequest = ::exitApplication,
         title = "London Transport ETA",
