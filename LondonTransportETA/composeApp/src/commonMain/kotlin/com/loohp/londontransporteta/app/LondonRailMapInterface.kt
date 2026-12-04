@@ -518,6 +518,9 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         index?.stations.orEmpty().flatMap { station ->
             station.targets.chunked(2).map { (x, y) -> Offset(x, y) - viewBoxOrigin to station } +
                 listOf(station.position to station, station.markerPosition to station)
+        }.groupBy({ it.first }, { it.second }).map { (point, stations) ->
+            // A named interchange can reuse the same hit target across station records.
+            point to stations.minBy { (it.position - point).getDistanceSquared() }
         }
     }
     val hitTargets = remember(index) {
