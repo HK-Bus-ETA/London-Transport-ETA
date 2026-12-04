@@ -1,0 +1,52 @@
+# Gradle, Kotlin, Android and web build output
+.gradle/
+.kotlin/
+build/
+node_modules/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.apks
+*.aab
+*.hprof
+output-metadata.json
+/LondonTransportETA/composeApp/release/
+/LondonTransportETA/wearosApp/release/
+/LondonTransportETA/composeApp/londontransporteta-kcef/
+
+# Xcode user settings and build output
+DerivedData/
+.build/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.ipa
+
+# Local configuration and signing credentials
+local.properties
+secrets.properties
+secrets.*.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.pem
+*.key
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccountKey*.json
+/LondonTransportETA/notificationserver/data/
+
+# Editor, system and script output
+.idea/
+*.iml
+.DS_Store
+*.log
+__pycache__/
+*.py[cod]

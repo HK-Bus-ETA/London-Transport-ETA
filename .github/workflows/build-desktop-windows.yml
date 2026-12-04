@@ -1,0 +1,32 @@
+name: Build Desktop Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: LondonTransportETA
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the Windows installer
+        shell: cmd
+        run: gradlew.bat :composeApp:packageMsi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: london-transport-eta-windows
+          path: LondonTransportETA/composeApp/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error

@@ -1,0 +1,1867 @@
+/*
+ * This file is part of LondonTransportETA.
+ *
+ * Copyright (C) 2026. LoohpJames <jamesloohp@gmail.com>
+ * Copyright (C) 2026. Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.loohp.londontransporteta.app
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateValue
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.loohp.londontransporteta.appcontext.AppScreenGroup
+import com.loohp.londontransporteta.appcontext.ComposePlatform
+import com.loohp.londontransporteta.appcontext.HistoryStack
+import com.loohp.londontransporteta.appcontext.compose
+import com.loohp.londontransporteta.appcontext.composePlatform
+import com.loohp.londontransporteta.appcontext.isDarkMode
+import com.loohp.londontransporteta.appcontext.screenGroup
+import com.loohp.londontransporteta.common.appcontext.AppActiveContext
+import com.loohp.londontransporteta.common.appcontext.AppIntent
+import com.loohp.londontransporteta.common.appcontext.AppScreen
+import com.loohp.londontransporteta.common.appcontext.ToastDuration
+import com.loohp.londontransporteta.common.objects.LocalizedFormattedText
+import com.loohp.londontransporteta.common.objects.Coordinates
+import com.loohp.londontransporteta.common.objects.ETADisplayMode
+import com.loohp.londontransporteta.common.objects.GeneralDirection
+import com.loohp.londontransporteta.common.objects.Operator
+import com.loohp.londontransporteta.common.objects.RecentSortMode
+import com.loohp.londontransporteta.common.objects.RouteListType
+import com.loohp.londontransporteta.common.objects.RouteSortMode
+import com.loohp.londontransporteta.common.objects.RouteSortPreference
+import com.loohp.londontransporteta.common.objects.SpecialRouteAlerts
+import com.loohp.londontransporteta.common.objects.StopIndexedRouteSearchResultEntry
+import com.loohp.londontransporteta.common.objects.routeDestinationPrefix
+import com.loohp.londontransporteta.common.objects.bySortModes
+import com.loohp.londontransporteta.common.objects.calculateServiceTimeCategory
+import com.loohp.londontransporteta.common.objects.displayName
+import com.loohp.londontransporteta.common.objects.endOfLineText
+import com.loohp.londontransporteta.common.objects.extendedDisplayName
+import com.loohp.londontransporteta.common.objects.firstCo
+import com.loohp.londontransporteta.common.objects.getDisplayFormattedName
+import com.loohp.londontransporteta.common.objects.getDisplayName
+import com.loohp.londontransporteta.common.objects.getListDisplayRouteNumber
+import com.loohp.londontransporteta.common.objects.getRouteRemarks
+import com.loohp.londontransporteta.common.objects.getSpecialRouteAlerts
+import com.loohp.londontransporteta.common.objects.idBound
+import com.loohp.londontransporteta.common.objects.identifyGeneralDirections
+import com.loohp.londontransporteta.common.objects.isBus
+import com.loohp.londontransporteta.common.objects.isCircular
+import com.loohp.londontransporteta.common.objects.isDefault
+import com.loohp.londontransporteta.common.objects.prependTo
+import com.loohp.londontransporteta.common.objects.requireSmallerFontForRouteDisplay
+import com.loohp.londontransporteta.common.objects.resolvedDestFormatted
+import com.loohp.londontransporteta.common.objects.resolvedDestWithBranchFormatted
+import com.loohp.londontransporteta.common.objects.uniqueKey
+import com.loohp.londontransporteta.common.shared.Registry
+import com.loohp.londontransporteta.common.shared.Shared
+import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
+import com.loohp.londontransporteta.common.utils.BoldStyle
+import com.loohp.londontransporteta.common.utils.Colored
+import com.loohp.londontransporteta.common.utils.IO
+import com.loohp.londontransporteta.common.utils.ImmutableState
+import com.loohp.londontransporteta.common.utils.ServiceTimeCategory
+import com.loohp.londontransporteta.common.utils.asFormattedText
+import com.loohp.londontransporteta.common.utils.asImmutableList
+import com.loohp.londontransporteta.common.utils.asImmutableMap
+import com.loohp.londontransporteta.common.utils.asImmutableSet
+import com.loohp.londontransporteta.common.utils.asImmutableState
+import com.loohp.londontransporteta.common.utils.createTimetable
+import com.loohp.londontransporteta.common.utils.currentTimeMillis
+import com.loohp.londontransporteta.common.utils.firstIsInstanceOrNull
+import com.loohp.londontransporteta.common.utils.floorToInt
+import com.loohp.londontransporteta.common.utils.getServiceTimeCategory
+import com.loohp.londontransporteta.common.utils.indexOf
+import com.loohp.londontransporteta.common.utils.toLocalDateTime
+import com.loohp.londontransporteta.common.utils.transformColors
+import com.loohp.londontransporteta.compose.ArrowUpward
+import com.loohp.londontransporteta.compose.AutoResizeText
+import com.loohp.londontransporteta.compose.ChangedEffect
+import com.loohp.londontransporteta.compose.Close
+import com.loohp.londontransporteta.compose.ConditionalComposable
+import com.loohp.londontransporteta.compose.DoubleArrow
+import com.loohp.londontransporteta.compose.FontSizeRange
+import com.loohp.londontransporteta.compose.Fullscreen
+import com.loohp.londontransporteta.compose.LineEndCircle
+import com.loohp.londontransporteta.compose.NoTransfer
+import com.loohp.londontransporteta.compose.PlatformButton
+import com.loohp.londontransporteta.compose.PlatformCheckbox
+import com.loohp.londontransporteta.compose.PlatformDropdownMenu
+import com.loohp.londontransporteta.compose.PlatformDropdownMenuDivider
+import com.loohp.londontransporteta.compose.PlatformDropdownMenuItem
+import com.loohp.londontransporteta.compose.PlatformDropdownMenuTitle
+import com.loohp.londontransporteta.compose.PlatformFloatingActionButton
+import com.loohp.londontransporteta.compose.PlatformIcon
+import com.loohp.londontransporteta.compose.PlatformIcons
+import com.loohp.londontransporteta.compose.PlatformRadioButton
+import com.loohp.londontransporteta.compose.PlatformText
+import com.loohp.londontransporteta.compose.RestartEffect
+import com.loohp.londontransporteta.compose.Schedule
+import com.loohp.londontransporteta.compose.ScrollBarConfig
+import com.loohp.londontransporteta.compose.Sort
+import com.loohp.londontransporteta.compose.Table
+import com.loohp.londontransporteta.compose.TableColumn
+import com.loohp.londontransporteta.compose.TableColumnWidth
+import com.loohp.londontransporteta.compose.TableRow
+import com.loohp.londontransporteta.compose.TableRowAlignment
+import com.loohp.londontransporteta.compose.applyIf
+import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
+import com.loohp.londontransporteta.compose.combinedClickable
+import com.loohp.londontransporteta.compose.enterPipMode
+import com.loohp.londontransporteta.compose.loadingPlaceholder
+import com.loohp.londontransporteta.compose.plainTooltip
+import com.loohp.londontransporteta.compose.platformBackgroundColor
+import com.loohp.londontransporteta.compose.platformComponentBackgroundColor
+import com.loohp.londontransporteta.compose.platformHorizontalDividerShadow
+import com.loohp.londontransporteta.compose.platformLargeShape
+import com.loohp.londontransporteta.compose.platformLocalContentColor
+import com.loohp.londontransporteta.compose.platformTopBarColor
+import com.loohp.londontransporteta.compose.rememberIsInPipMode
+import com.loohp.londontransporteta.compose.userMarquee
+import com.loohp.londontransporteta.compose.userMarqueeMaxLines
+import com.loohp.londontransporteta.compose.verticalScrollBar
+import com.loohp.londontransporteta.shared.ComposeShared
+import com.loohp.londontransporteta.utils.withRailContrast
+import com.loohp.londontransporteta.utils.DrawableResource
+import com.loohp.londontransporteta.utils.Small
+import com.loohp.londontransporteta.utils.adjustAlpha
+import com.loohp.londontransporteta.utils.adjustBrightness
+import com.loohp.londontransporteta.utils.append
+import com.loohp.londontransporteta.utils.asAnnotatedString
+import com.loohp.londontransporteta.utils.asContentAnnotatedString
+import com.loohp.londontransporteta.utils.checkLocationPermission
+import com.loohp.londontransporteta.utils.clearColors
+import com.loohp.londontransporteta.utils.dp
+import com.loohp.londontransporteta.utils.equivalentDp
+import com.loohp.londontransporteta.utils.fontScaledDp
+import com.loohp.londontransporteta.utils.getColor
+import com.loohp.londontransporteta.utils.px
+import com.loohp.londontransporteta.utils.renderedSize
+import com.loohp.londontransporteta.utils.routeSortPreferenceStateSaver
+import com.loohp.londontransporteta.utils.sp
+import io.ktor.util.collections.ConcurrentMap
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.DateTimeUnit
+import org.jetbrains.compose.resources.painterResource
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+
+
+internal val listEntryTextScale: Float
+    get() = if (composePlatform.isMobile && !composePlatform.browserEnvironment) 0.94F else 1F
+
+private val etaUpdateScope: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(8)
+
+private val etaColor: Color @Composable get() = if (Shared.theme.isDarkMode) Color(0xFFAAC3D5) else Color(0xFF2582C4)
+private val etaSecondColor: Color @Composable get() = if (Shared.theme.isDarkMode) Color(0xFFCCCCCC) else Color(0xFF444444)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListRoutesInterface(
+    instance: AppActiveContext,
+    routes: ImmutableList<StopIndexedRouteSearchResultEntry>,
+    checkSpecialDest: Boolean,
+    listType: RouteListType,
+    showEta: Boolean,
+    showCircularOrigin: Boolean,
+    recentSort: RecentSortMode,
+    proximitySortOrigin: Coordinates?,
+    proximitySortOriginIsRealLocation: Boolean = false,
+    showEmptyText: Boolean = true,
+    refreshWhenSizeChange: Boolean,
+    visible: Boolean = true,
+    maintainScrollPosition: Boolean = true,
+    bottomExtraSpace: Dp = 0.dp,
+    extraActions: (@Composable RowScope.() -> Unit)? = null,
+    reorderable: (suspend CoroutineScope.(LazyListItemInfo, LazyListItemInfo) -> Unit)? = null,
+    onPullToRefresh: (suspend () -> Unit)? = null,
+    pipModeListName: LocalizedFormattedText? = null,
+) {
+    val routeSortPreferenceProvider by remember(listType, recentSort, proximitySortOrigin) { derivedStateOf { {
+        if (recentSort.forcedMode) {
+            RouteSortPreference(recentSort.defaultSortMode, false)
+        } else {
+            val preference = Shared.routeSortModePreference[listType]
+            val routeSortMode = preference?.routeSortMode?.let { if (it.isLegalMode(
+                    allowRecentSort = recentSort == RecentSortMode.CHOICE,
+                    allowProximitySort = proximitySortOrigin != null
+                )) it else null }?: RouteSortMode.NORMAL
+            val filterTimetableActive = preference?.filterTimetableActive == true
+            RouteSortPreference(routeSortMode, filterTimetableActive)
+        }
+    } } }
+    val activeSortModeState = rememberSaveable(saver = routeSortPreferenceStateSaver) { mutableStateOf(routeSortPreferenceProvider.invoke()) }
+
+    var routeGroupedByDirections: Map<GeneralDirection, List<StopIndexedRouteSearchResultEntry>> by remember { mutableStateOf(emptyMap()) }
+    val filterDirectionsState: MutableState<GeneralDirection?> = remember { mutableStateOf(null) }
+    val filterDirections by filterDirectionsState
+    val filterRoutes = remember(routes, routeGroupedByDirections, filterDirections) {
+        if (routeGroupedByDirections.isEmpty() || filterDirections == null) {
+            routes
+        } else {
+            routeGroupedByDirections[filterDirections]?.asImmutableList()?: persistentListOf()
+        }
+    }
+
+    val pullToRefreshState = if (onPullToRefresh == null) null else rememberPullToRefreshState()
+    var pullRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect (routes) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val byDirections = routes.identifyGeneralDirections(instance).takeIf { it.size > 1 }.orEmpty()
+            withContext(Dispatchers.Main) {
+                routeGroupedByDirections = byDirections
+            }
+        }
+    }
+    LaunchedEffect (visible, routeSortPreferenceProvider) {
+        activeSortModeState.value = routeSortPreferenceProvider.invoke()
+    }
+
+    val pipMode = rememberIsInPipMode(instance)
+    val timedAlert by ComposeShared.rememberAppAlert(instance)
+
+    var refresh by remember { mutableIntStateOf(0) }
+
+    Box (
+        modifier = Modifier.applyIf(refreshWhenSizeChange) {
+            onSizeChanged { refresh++ }
+        }
+    ) {
+        key(refresh) {
+            Scaffold(
+                modifier = Modifier
+                    .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
+                        consumeWindowInsets(WindowInsets.displayCutout.only(WindowInsetsSides.Left))
+                    }
+                    .background(platformComponentBackgroundColor),
+                topBar = {
+                    Column {
+                        ListRouteTopBar(
+                            instance = instance,
+                            routesEmpty = filterRoutes.isEmpty(),
+                            listType = listType,
+                            recentSort = recentSort,
+                            filterDirectionsState = filterDirectionsState,
+                            availableDirections = routeGroupedByDirections.keys.asImmutableSet(),
+                            proximitySortOrigin = proximitySortOrigin,
+                            proximitySortOriginIsRealLocation = proximitySortOriginIsRealLocation,
+                            extraActions = extraActions,
+                            activeSortModeState = activeSortModeState,
+                            pipModeAllowed = pipModeListName != null
+                        )
+                        ComposeShared.AnimatedVisibilityColumnAppAlert(
+                            context = instance,
+                            appAlert = timedAlert?.value,
+                            time = timedAlert?.time
+                        )
+                    }
+                },
+                content = { padding ->
+                    AnimatedContent(
+                        modifier = Modifier.padding(padding),
+                        targetState = filterRoutes to showEmptyText,
+                        contentKey = { (routesList, showEmpty) -> routesList.isEmpty() to showEmpty },
+                        transitionSpec = {
+                            fadeIn(spring(stiffness = Spring.StiffnessMediumLow))
+                                .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMediumLow)))
+                        }
+                    ) { (routesList, showEmpty) ->
+                        @Suppress("RemoveExplicitTypeArguments")
+                        ConditionalComposable<BoxScope>(
+                            condition = pullToRefreshState != null && !pipMode,
+                            ifTrue = {
+                                PullToRefreshBox(
+                                    state = pullToRefreshState?: rememberPullToRefreshState(),
+                                    isRefreshing = pullRefreshing,
+                                    onRefresh = {
+                                        scope.launch {
+                                            try {
+                                                pullRefreshing = true
+                                                onPullToRefresh?.invoke()
+                                            } finally {
+                                                pullRefreshing = false
+                                            }
+                                        }
+                                    },
+                                    content = it
+                                )
+                            },
+                            ifFalse = {
+                                Box(
+                                    content = it
+                                )
+                            }
+                        ) {
+                            if (routesList.isEmpty()) {
+                                EmptyListRouteInterface(
+                                    instance = instance,
+                                    showEta = showEta,
+                                    recentSort = recentSort,
+                                    showEmptyText = showEmpty,
+                                    pipMode = pipMode,
+                                    pipModeListName = pipModeListName
+                                )
+                            } else {
+                                ListRouteInterfaceInternal(
+                                    instance = instance,
+                                    routes = routesList,
+                                    checkSpecialDest = checkSpecialDest,
+                                    listType = listType,
+                                    showEta = showEta,
+                                    showCircularOrigin = showCircularOrigin,
+                                    recentSort = recentSort,
+                                    proximitySortOrigin = proximitySortOrigin,
+                                    maintainScrollPosition = maintainScrollPosition,
+                                    bottomExtraSpace = bottomExtraSpace,
+                                    reorderable = reorderable,
+                                    activeSortModeState = activeSortModeState,
+                                    filterDirectionsState = filterDirectionsState,
+                                    pipMode = pipMode,
+                                    pipModeListName = pipModeListName
+                                )
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListRouteTopBar(
+    instance: AppActiveContext,
+    routesEmpty: Boolean,
+    listType: RouteListType,
+    recentSort: RecentSortMode,
+    filterDirectionsState: MutableState<GeneralDirection?>,
+    availableDirections: ImmutableSet<GeneralDirection>,
+    proximitySortOrigin: Coordinates?,
+    proximitySortOriginIsRealLocation: Boolean,
+    extraActions: (@Composable RowScope.() -> Unit)? = null,
+    activeSortModeState: MutableState<RouteSortPreference>,
+    pipModeAllowed: Boolean
+) {
+    var activeSortMode by activeSortModeState
+    var filterDirections by filterDirectionsState
+    var allowSortingDespiteNoOrigin by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect (proximitySortOriginIsRealLocation) {
+        checkLocationPermission(instance, false) {
+            scope.launch {
+                allowSortingDespiteNoOrigin = !it && proximitySortOriginIsRealLocation
+            }
+        }
+    }
+
+    Box (
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        AnimatedVisibility(
+            visible = recentSort == RecentSortMode.CHOICE || proximitySortOrigin != null || extraActions != null,
+            enter = slideInVertically(
+                initialOffsetY = { -it },
+                animationSpec = tween(durationMillis = 300)
+            ) + expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = tween(durationMillis = 300)
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { -it },
+                animationSpec = tween(durationMillis = 300)
+            ) + shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(durationMillis = 300)
+            )
+        ) {
+            var expandSortModeDropdown by remember { mutableStateOf(false) }
+            var expandFilterDirectionDropdown by remember { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .platformHorizontalDividerShadow(5.dp)
+                    .background(platformTopBarColor),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                var sortModeButtonSize by remember { mutableStateOf(IntSize(0, 10)) }
+                var filterDirectionButtonSize by remember { mutableStateOf(IntSize(0, 10)) }
+                if (extraActions != null || availableDirections.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .height(max(filterDirectionButtonSize.height, sortModeButtonSize.height).equivalentDp)
+                    ) {
+                        extraActions?.invoke(this)
+                        if (pipModeAllowed && composePlatform.supportPip) {
+                            PlatformButton(
+                                modifier = Modifier
+                                    .width(45.dp)
+                                    .fillMaxHeight()
+                                    .plainTooltip("Picture-in-picture Display Mode"),
+                                onClick = { instance.enterPipMode() },
+                                contentPadding = PaddingValues(10.dp),
+                                shape = platformLargeShape,
+                                colors = ButtonDefaults.textButtonColors(),
+                                content = {
+                                    PlatformIcon(
+                                        modifier = Modifier.size(23.dp),
+                                        painter = PlatformIcons.Outlined.Fullscreen,
+                                        contentDescription = "Picture-in-picture Display Mode"
+                                    )
+                                }
+                            )
+                        }
+                        if (availableDirections.isNotEmpty()) {
+                            Box {
+                                PlatformButton(
+                                    modifier = Modifier
+                                        .plainTooltip("Filter by Direction")
+                                        .onSizeChanged { filterDirectionButtonSize = it },
+                                    onClick = { expandFilterDirectionDropdown = true },
+                                    contentPadding = PaddingValues(10.dp),
+                                    shape = platformLargeShape,
+                                    colors = ButtonDefaults.textButtonColors(),
+                                    content = {
+                                        PlatformIcon(
+                                            modifier = Modifier.size(23.dp),
+                                            painter = PlatformIcons.Outlined.DoubleArrow,
+                                            contentDescription = filterDirections.displayName[Shared.language]
+                                        )
+                                        PlatformText(
+                                            fontSize = 20.sp,
+                                            maxLines = 1,
+                                            text = filterDirections.displayName[Shared.language]
+                                        )
+                                    }
+                                )
+                                Box {
+                                    Spacer(modifier = Modifier.size(filterDirectionButtonSize.height.equivalentDp))
+                                    PlatformDropdownMenu(
+                                        expanded = expandFilterDirectionDropdown,
+                                        onDismissRequest = { expandFilterDirectionDropdown = false }
+                                    ) {
+                                        PlatformDropdownMenuTitle { padding, fontSize, color ->
+                                            PlatformText(
+                                                modifier = Modifier.padding(padding),
+                                                fontSize = fontSize,
+                                                color = color,
+                                                text = "Filter by Direction"
+                                            )
+                                        }
+                                        PlatformDropdownMenuDivider()
+                                        for (direction in sequenceOf(null) + availableDirections.asSequence()) {
+                                            PlatformDropdownMenuItem(
+                                                onClick = {
+                                                    expandFilterDirectionDropdown = false
+                                                    filterDirections = direction
+                                                },
+                                                text = { fontSize ->
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(5.sp.dp, Alignment.Start),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        PlatformRadioButton(
+                                                            selected = direction == filterDirections,
+                                                            onClick = null
+                                                        )
+                                                        PlatformText(
+                                                            fontSize = fontSize,
+                                                            text = direction.extendedDisplayName[Shared.language]
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(sortModeButtonSize.width.equivalentDp))
+                    }
+                }
+                PlatformButton(
+                    modifier = Modifier
+                        .plainTooltip("Sorting")
+                        .onSizeChanged { sortModeButtonSize = it },
+                    onClick = { expandSortModeDropdown = true },
+                    contentPadding = PaddingValues(10.dp),
+                    shape = platformLargeShape,
+                    colors = ButtonDefaults.textButtonColors(),
+                    enabled = !routesEmpty && (recentSort == RecentSortMode.CHOICE || proximitySortOrigin != null || allowSortingDespiteNoOrigin),
+                    content = {
+                        PlatformIcon(
+                            modifier = Modifier.size(23.dp),
+                            painter = PlatformIcons.AutoMirrored.Filled.Sort,
+                            contentDescription = activeSortMode.routeSortMode.sortPrefixedTitle[Shared.language]
+                        )
+                        PlatformText(
+                            fontSize = 20.sp,
+                            maxLines = 1,
+                            text = activeSortMode.routeSortMode.title[Shared.language]
+                        )
+                    }
+                )
+                Box {
+                    Spacer(modifier = Modifier.size(sortModeButtonSize.height.equivalentDp))
+                    PlatformDropdownMenu(
+                        expanded = expandSortModeDropdown,
+                        onDismissRequest = { expandSortModeDropdown = false }
+                    ) {
+                        PlatformDropdownMenuTitle { padding, fontSize, color ->
+                            PlatformText(
+                                modifier = Modifier.padding(padding),
+                                fontSize = fontSize,
+                                color = color,
+                                text = "Sorting"
+                            )
+                        }
+                        PlatformDropdownMenuDivider()
+                        for (mode in RouteSortMode.entries) {
+                            if (mode.isLegalMode(recentSort == RecentSortMode.CHOICE, proximitySortOrigin != null)) {
+                                PlatformDropdownMenuItem(
+                                    onClick = {
+                                        expandSortModeDropdown = false
+                                        scope.launch {
+                                            activeSortMode = activeSortMode.copy(routeSortMode = mode)
+                                            Shared.routeSortModePreference[listType].let {
+                                                if (activeSortMode != it) {
+                                                    Registry.getInstance(instance).setRouteSortModePreference(instance, listType, mode)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    text = { fontSize ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(5.sp.dp, Alignment.Start),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            PlatformRadioButton(
+                                                selected = activeSortMode.routeSortMode == mode,
+                                                onClick = null
+                                            )
+                                            PlatformText(
+                                                fontSize = fontSize,
+                                                text = mode.extendedTitle[Shared.language]
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        PlatformDropdownMenuDivider()
+                        PlatformDropdownMenuItem(
+                            onClick = {
+                                scope.launch {
+                                    activeSortMode = activeSortMode.copy(filterTimetableActive = !activeSortMode.filterTimetableActive)
+                                    Shared.routeSortModePreference[listType].let {
+                                        if (activeSortMode != it) {
+                                            Registry.getInstance(instance).setRouteSortModePreference(instance, listType, activeSortMode)
+                                        }
+                                    }
+                                }
+                            },
+                            text = { fontSize ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.sp.dp, Alignment.Start),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PlatformCheckbox(
+                                        checked = activeSortMode.filterTimetableActive,
+                                        onCheckedChange = null
+                                    )
+                                    PlatformText(
+                                        fontSize = fontSize,
+                                        text = "Prioritize In Service"
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyListRouteInterface(
+    instance: AppActiveContext,
+    showEta: Boolean,
+    recentSort: RecentSortMode,
+    showEmptyText: Boolean,
+    pipMode: Boolean,
+    pipModeListName: LocalizedFormattedText?
+) {
+    if (pipMode && pipModeListName != null) {
+        PipModeInterface(
+            instance = instance,
+            listName = pipModeListName,
+            routes = persistentListOf()
+        )
+    } else if (showEmptyText) {
+        EmptyBackgroundInterface(
+            instance = instance,
+            icon = PlatformIcons.Filled.NoTransfer,
+            text = "No Routes to Display"
+        )
+    } else {
+        val count = remember { Random.nextInt(3, 9) }
+        Column(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            for (i in 0 until count) {
+                val route = remember { Registry.getInstance(instance).randomRoute() }
+                val stop = remember { if (Random.nextBoolean()) Registry.getInstance(instance).randomStop() else null }
+                Row (
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(3.dp)
+                        .heightIn(min = (if (showEta) 65 else 55).dp)
+                        .padding(horizontal = 5.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.requiredWidth(92.5F.dp * listEntryTextScale),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        PlatformText(
+                            modifier = Modifier.loadingPlaceholder(true),
+                            textAlign = TextAlign.Start,
+                            fontSize = 30F.sp * listEntryTextScale,
+                            maxLines = 1,
+                            text = route.routeNumber
+                        )
+                        PlatformText(
+                            modifier = Modifier.loadingPlaceholder(true),
+                            textAlign = TextAlign.Start,
+                            fontSize = 14F.sp * listEntryTextScale,
+                            maxLines = 1,
+                            text = route.co.firstCo()?.getDisplayName(route.routeNumber, Shared.language)?: ""
+                        )
+                    }
+                    Column (
+                        modifier = Modifier.weight(1F),
+                    ) {
+                        PlatformText(
+                            modifier = Modifier.loadingPlaceholder(true),
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Start,
+                            lineHeight = 1.1F.em,
+                            fontSize = 22F.sp * listEntryTextScale,
+                            maxLines = 1,
+                            text = route.dest.prependTo()[Shared.language]
+                        )
+                        if (stop != null) {
+                            PlatformText(
+                                modifier = Modifier.loadingPlaceholder(true),
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Start,
+                                fontSize = 16F.sp * listEntryTextScale,
+                                maxLines = 1,
+                                text = stop.name[Shared.language]
+                            )
+                        }
+                    }
+                    if (recentSort == RecentSortMode.FORCED || showEta) {
+                        Box(
+                            modifier = Modifier
+                                .size(50F.dp)
+                                .loadingPlaceholder(true),
+                        )
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListRouteInterfaceInternal(
+    instance: AppActiveContext,
+    routes: ImmutableList<StopIndexedRouteSearchResultEntry>,
+    checkSpecialDest: Boolean,
+    listType: RouteListType,
+    showEta: Boolean,
+    showCircularOrigin: Boolean,
+    recentSort: RecentSortMode,
+    proximitySortOrigin: Coordinates?,
+    maintainScrollPosition: Boolean,
+    bottomExtraSpace: Dp,
+    reorderable: (suspend CoroutineScope.(LazyListItemInfo, LazyListItemInfo) -> Unit)?,
+    activeSortModeState: MutableState<RouteSortPreference>,
+    filterDirectionsState: MutableState<GeneralDirection?>,
+    pipMode: Boolean,
+    pipModeListName: LocalizedFormattedText?
+) {
+    val haptics = LocalHapticFeedback.current
+    val scroll = rememberLazyListState(
+        initialFirstVisibleItemIndex = instance.compose.data["listRoutesInitialFirstVisibleItemIndex"] as? Int?: 0,
+        initialFirstVisibleItemScrollOffset = instance.compose.data["listRoutesInitialFirstVisibleItemScrollOffset"] as? Int?: 0
+    )
+    val scope = rememberCoroutineScope()
+    val lastLookupRoutes by if (listType == RouteListType.RECENT) Shared.lastLookupRoutes.collectAsStateMultiplatform() else remember { mutableStateOf(emptyList()) }
+    val reorderableState = rememberReorderableLazyListState(scroll, onMove = reorderable?: { _, _ -> })
+
+    var filterDirections by filterDirectionsState
+    var activeSortMode by activeSortModeState
+    val sortedByModeProvider = { routes.bySortModes(instance, recentSort, listType != RouteListType.RECENT, activeSortMode.filterTimetableActive, proximitySortOrigin).asImmutableMap() }
+    var sortedByMode by remember { mutableStateOf(sortedByModeProvider.invoke()) }
+    val sortedResults by remember { derivedStateOf { (sortedByMode[activeSortMode.routeSortMode]?: routes).asImmutableList() } }
+    var init by remember { mutableStateOf(false) }
+
+    LaunchedEffect (routes, lastLookupRoutes, listType, proximitySortOrigin, activeSortMode.filterTimetableActive) {
+        delay(100.milliseconds)
+        CoroutineScope(Dispatchers.IO).launch {
+            val sorted = sortedByModeProvider.invoke()
+            withContext(Dispatchers.Main) {
+                sortedByMode = sorted
+            }
+        }
+    }
+    ChangedEffect (scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset) {
+        instance.compose.data["listRoutesInitialFirstVisibleItemIndex"] = scroll.firstVisibleItemIndex
+        instance.compose.data["listRoutesInitialFirstVisibleItemScrollOffset"] = scroll.firstVisibleItemScrollOffset
+    }
+    LaunchedEffect (routes, sortedByMode) {
+        if (init) {
+            delay(100.milliseconds)
+            if (!maintainScrollPosition) {
+                scroll.scrollToItem(0)
+            }
+        } else {
+            delay(100.milliseconds)
+            init = true
+        }
+    }
+    LaunchedEffect (lastLookupRoutes) {
+        delay(100.milliseconds)
+        if (scroll.firstVisibleItemIndex in 0..1) {
+            scroll.animateScrollToItem(0)
+        }
+    }
+    var previousSortFilter by remember { mutableStateOf(activeSortMode to filterDirections) }
+    ChangedEffect (sortedResults) {
+        scope.launch {
+            delay(100.milliseconds)
+            if (previousSortFilter != activeSortMode to filterDirections && (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0)) {
+                scroll.animateScrollToItem(0)
+            }
+            previousSortFilter = activeSortMode to filterDirections
+        }
+    }
+
+    val etaResults: MutableMap<String, Registry.ETAQueryResult> = remember { ConcurrentMap() }
+    val etaUpdateTimes: MutableMap<String, Long> = remember { ConcurrentMap() }
+
+    val etaResultsState = remember { etaResults.asImmutableState() }
+    val etaUpdateTimesState = remember { etaUpdateTimes.asImmutableState() }
+
+    val routeNumberWidth = "249M".renderedSize(30F.sp * listEntryTextScale)
+    val reorderEnabled by remember(reorderable) { derivedStateOf { reorderable != null && activeSortMode.isDefault && filterDirections == null } }
+
+    if (pipMode && pipModeListName != null) {
+        PipModeInterface(
+            instance = instance,
+            listName = pipModeListName,
+            routes = sortedResults
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
+                    consumeWindowInsets(WindowInsets.navigationBars)
+                },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .verticalScrollBar(
+                        state = scroll,
+                        scrollbarConfig = ScrollBarConfig(
+                            indicatorThickness = 6.dp,
+                            padding = PaddingValues(0.dp, 2.dp, 0.dp, 2.dp)
+                        )
+                    ),
+                state = scroll,
+                contentPadding = PaddingValues(vertical = 1.dp)
+            ) {
+                itemsIndexed(if (reorderEnabled) routes else sortedResults, key = { _, route -> route.uniqueKey }) { index, route ->
+                    val uniqueKey = route.uniqueKey
+                    val width = routeNumberWidth.size.width
+                    val deleteFunction = { Registry.getInstance(instance).removeLastLookupRoutes(route.routeKey, instance) }.takeIf { recentSort == RecentSortMode.FORCED }
+                    if (reorderEnabled) {
+                        ReorderableItem(
+                            state = reorderableState,
+                            enabled = reorderEnabled,
+                            key = uniqueKey
+                        ) { isDragging ->
+                            val elevation by animateDpAsState(if (isDragging) 2.dp else 0.dp)
+                            RouteEntry(
+                                modifier = Modifier
+                                    .longPressDraggableHandle(
+                                        enabled = reorderEnabled,
+                                        onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                                    )
+                                    .shadow(elevation),
+                                key = uniqueKey,
+                                listType = listType,
+                                routeNumberWidth = width,
+                                showEta = showEta,
+                                showCircularOrigin = showCircularOrigin,
+                                deleteFunction = deleteFunction,
+                                onLongClick = null,
+                                route = route,
+                                checkSpecialDest = checkSpecialDest,
+                                etaResults = etaResultsState,
+                                etaUpdateTimes = etaUpdateTimesState,
+                                instance = instance
+                            )
+                        }
+                    } else {
+                        RouteEntry(
+                            modifier = Modifier,
+                            key = uniqueKey,
+                            listType = listType,
+                            routeNumberWidth = width,
+                            showEta = showEta,
+                            showCircularOrigin = showCircularOrigin,
+                            deleteFunction = deleteFunction,
+                            onLongClick = if (reorderable != null) ({
+                                instance.compose.showToastText(
+                                    text = "Routes may only be reordered while no sorting or filters are enabled",
+                                    duration = ToastDuration.LONG,
+                                    actionLabel = "Reset",
+                                    action = {
+                                        scope.launch {
+                                            activeSortMode = RouteSortPreference.DEFAULT
+                                            filterDirections = null
+                                            Shared.routeSortModePreference[listType].let {
+                                                if (activeSortMode != it) {
+                                                    Registry.getInstance(instance).setRouteSortModePreference(instance, listType, activeSortMode)
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            }) else null,
+                            route = route,
+                            checkSpecialDest = checkSpecialDest,
+                            etaResults = etaResultsState,
+                            etaUpdateTimes = etaUpdateTimesState,
+                            instance = instance
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.graphicsLayer { translationY = if (index + 1 >= sortedResults.size) 1.dp.toPx() else 0F }
+                    )
+                }
+                if (bottomExtraSpace > 0.dp) {
+                    item {
+                        Spacer(modifier = Modifier.size(bottomExtraSpace))
+                    }
+                }
+            }
+            val offset by animateDpAsState(
+                targetValue = if (scroll.firstVisibleItemIndex >= 10) 0.dp else (-100).dp,
+                animationSpec = tween(200, easing = FastOutSlowInEasing)
+            )
+            if (offset > (-100).dp) {
+                PlatformFloatingActionButton(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(45.dp)
+                        .graphicsLayer { translationY = offset.toPx() }
+                        .plainTooltip("Scroll to Top"),
+                    onClick = { scope.launch { scroll.animateScrollToItem(0) } },
+                ) {
+                    PlatformIcon(
+                        modifier = Modifier.size(27.dp),
+                        painter = PlatformIcons.Filled.ArrowUpward,
+                        contentDescription = "Scroll to Top",
+                        tint = LocalContentColor.current
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LazyItemScope.RouteEntry(
+    modifier: Modifier,
+    key: String,
+    listType: RouteListType,
+    routeNumberWidth: Int,
+    showEta: Boolean,
+    showCircularOrigin: Boolean,
+    deleteFunction: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+    route: StopIndexedRouteSearchResultEntry,
+    checkSpecialDest: Boolean,
+    etaResults: ImmutableState<out MutableMap<String, Registry.ETAQueryResult>>,
+    etaUpdateTimes: ImmutableState<out MutableMap<String, Long>>,
+    instance: AppActiveContext
+) {
+    Box(
+        modifier = modifier
+            .fillParentMaxWidth()
+            .animateItem()
+            .background(platformComponentBackgroundColor)
+            .combinedClickable(
+                onClick = {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        Registry.getInstance(instance).addLastLookupRoute(route.routeKey, instance)
+                        val intent = AppIntent(instance, AppScreen.LIST_STOPS)
+                        intent.putExtra("route", route)
+                        if (route.stopInfo != null) {
+                            intent.putExtra("stopId", route.stopInfo!!.stopId)
+                        }
+                        intent.putExtra("stopIndex", route.stopInfoIndex)
+                        if (HistoryStack.historyStack.value.last().screenGroup == AppScreenGroup.ROUTE_STOPS) {
+                            instance.startActivity(AppIntent(instance, AppScreen.DUMMY))
+                            delay(300.milliseconds)
+                        }
+                        instance.startActivity(intent)
+                    }
+                },
+                onLongClick = onLongClick
+            )
+            .padding(3.dp)
+    ) {
+        RouteRow(
+            key = key,
+            listType = listType,
+            routeNumberWidth = routeNumberWidth,
+            showEta = showEta,
+            deleteFunction = deleteFunction,
+            route = route,
+            checkSpecialDest = checkSpecialDest,
+            etaResults = etaResults,
+            etaUpdateTimes = etaUpdateTimes,
+            simpleStyle = false,
+            showCircularOrigin = showCircularOrigin,
+            instance = instance
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RouteRow(
+    key: String,
+    listType: RouteListType,
+    routeNumberWidth: Int,
+    showEta: Boolean,
+    deleteFunction: (() -> Unit)?,
+    route: StopIndexedRouteSearchResultEntry,
+    checkSpecialDest: Boolean,
+    etaResults: ImmutableState<out MutableMap<String, Registry.ETAQueryResult>>,
+    etaUpdateTimes: ImmutableState<out MutableMap<String, Long>>,
+    simpleStyle: Boolean,
+    showCircularOrigin: Boolean,
+    instance: AppActiveContext
+) {
+    val textScale = if (simpleStyle) 1F else listEntryTextScale
+
+    val co = route.co
+
+    val routeNumber = route.route!!.routeNumber
+    val closure = rememberBusStopClosure(co, route.stopInfo?.stopId, routeNumber)
+    val strike = if (closure != null) TextDecoration.LineThrough else null
+    val railLine = co.takeIf { it.isRail }
+    val routeNumberDisplay = co.getListDisplayRouteNumber(routeNumber, true)
+    val railEndpoints = remember(route, co, instance) {
+        if (railLine == null || route.stopInfo != null) null
+        else Registry.getInstance(instance).getLondonRailEndpoints(route.route!!, co)
+    }
+    val dest = railEndpoints?.second?.asAnnotatedString(
+        if (Shared.disableBoldDest) SpanStyle() else SpanStyle(fontWeight = FontWeight.Bold)
+    ) ?: route.resolvedDestFormatted(false, instance, *if (Shared.disableBoldDest) emptyArray() else arrayOf(BoldStyle))[Shared.language].asContentAnnotatedString().annotatedString
+    var specialRouteAlerts: Set<SpecialRouteAlerts>? by remember { mutableStateOf(null) }
+
+    val routeColor = co.getColor(routeNumber, Color.White)
+    val secondLineCoColor = if (railLine != null) routeColor.withRailContrast(platformBackgroundColor)
+        else routeColor.adjustBrightness(if (Shared.theme.isDarkMode) 1F else 0.7F)
+    val localContentColor = LocalContentColor.current
+    var isNightRoute by remember { mutableStateOf(false) }
+    val londonBadge = rememberLondonBusRouteBadge(route.route!!, co, instance)
+    val secondLine = remember(route, co, routeNumber, dest, secondLineCoColor, listType, localContentColor, strike) { buildList {
+        if (listType == RouteListType.RECENT) {
+            add(instance.formatDateTime((Shared.findLookupRouteTime(route.routeKey)?: 0).toLocalDateTime(), true).asAnnotatedString(SpanStyle(color = localContentColor.adjustAlpha(0.6F))))
+        }
+        if (route.stopInfo != null) {
+            add(buildAnnotatedString {
+                val stopName = route.stopInfo!!.data!!.name
+                append(stopName[Shared.language], SpanStyle(textDecoration = strike))
+                append("", SpanStyle(fontSize = TextUnit.Small))
+                if (listType == RouteListType.NEARBY) {
+                    val distance = (route.stopInfo!!.distance * 1000).roundToInt()
+                    append("  $distance${"m"}", SpanStyle(fontSize = TextUnit.Small))
+                }
+            })
+        }
+        if (railLine != null || (showCircularOrigin && route.route!!.isCircular)) {
+            val origin = railLine?.let {
+                Registry.getInstance(instance).getStopById(route.route!!.stops[co]?.firstOrNull())?.name
+            } ?: route.route!!.orig
+            add(("From ${railEndpoints?.first ?: origin.en}").asAnnotatedString(SpanStyle(color = secondLineCoColor)))
+        }
+        co.getRouteRemarks(instance, routeNumber)?.let {
+            add(it[Shared.language].asAnnotatedString(SpanStyle(color = secondLineCoColor)))
+        }
+    } }
+    val otherDests = specialRouteAlerts?.firstIsInstanceOrNull<SpecialRouteAlerts.SpecialDest>()?.routes?.mapNotNull {
+        if (it == route.route) {
+            null
+        } else {
+            it to it.resolvedDestWithBranchFormatted(false, it, route.stopInfoIndex, route.stopInfo!!.stopId, instance, *if (Shared.disableBoldDest) emptyArray() else arrayOf(BoldStyle))[Shared.language].asContentAnnotatedString().annotatedString
+        }
+    }
+
+    LaunchedEffect (route) {
+        if (checkSpecialDest) {
+            CoroutineScope(Dispatchers.IO).launch {
+                val alerts = route.getSpecialRouteAlerts(instance)
+                withContext(Dispatchers.Main) { specialRouteAlerts = alerts }
+            }
+        }
+    }
+    LaunchedEffect (route, routeNumber, co) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val nightRoute = co != Operator.BUSES && co.isBus && calculateServiceTimeCategory(routeNumber, co) {
+                Registry.getInstance(instance)
+                    .getAllBranchRoutes(routeNumber, route.route!!.idBound(co), co)
+                    .createTimetable(instance, false).getServiceTimeCategory()
+            } == ServiceTimeCategory.NIGHT
+            withContext(Dispatchers.Main) {
+                isNightRoute = nightRoute
+            }
+        }
+    }
+
+    Row (
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = (if (simpleStyle) 45 else if (showEta) 65 else 55).dp)
+            .padding(horizontal = 5.dp),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.requiredWidth(routeNumberWidth.equivalentDp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            val darkMode = Shared.theme.isDarkMode
+            val badgeBackground = londonBadge?.background ?: Color.Black.takeIf { isNightRoute && !darkMode }
+            val badgeForeground = londonBadge?.foreground
+                ?: if (isNightRoute) (if (darkMode) Color.Yellow else Color.White) else Color.Unspecified
+            when {
+                specialRouteAlerts?.contains(SpecialRouteAlerts.CheckDest) == true -> {
+                    val contentColor = platformLocalContentColor
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 4.sp.dp)
+                            .drawBehind {
+                                drawRoundRect(
+                                    topLeft = Offset(-3.sp.toPx(), 1.sp.toPx()),
+                                    size = Size(size.width + 6.sp.toPx(), size.height + 2.sp.toPx()),
+                                    cornerRadius = CornerRadius(4.sp.toPx()),
+                                    color = badgeBackground ?: contentColor,
+                                    style = if (badgeBackground != null) Fill else Stroke(width = 2.sp.toPx())
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PlatformText(
+                            modifier = Modifier.offset(y = (-2).sp.dp),
+                            textAlign = TextAlign.Start,
+                            fontSize = (if (co.requireSmallerFontForRouteDisplay(routeNumber)) 22F.sp else 30F.sp) * textScale,
+                            lineHeight = 1.1F.em,
+                            maxLines = 1,
+                            color = badgeForeground,
+                            textDecoration = strike,
+                            text = routeNumberDisplay
+                        )
+                        PlatformText(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = 2.sp.dp),
+                            textAlign = TextAlign.Start,
+                            fontSize = 8.sp,
+                            lineHeight = 8.sp,
+                            maxLines = 1,
+                            color = if (badgeBackground != null) badgeForeground else contentColor,
+                            text = "Check Dest"
+                        )
+                    }
+                }
+                specialRouteAlerts?.contains(SpecialRouteAlerts.AlightingStop) == true -> {
+                    Box(
+                        modifier = Modifier.padding(bottom = 10.sp.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PlatformText(
+                            modifier = Modifier
+                                .offset(y = (-2).sp.dp)
+                                .applyIf(badgeBackground != null) {
+                                    drawBehind {
+                                        drawRoundRect(
+                                            topLeft = Offset(-2.sp.toPx(), 2.sp.toPx()),
+                                            size = Size(size.width + 4.sp.toPx(), size.height - 5.sp.toPx()),
+                                            cornerRadius = CornerRadius(4.sp.toPx()),
+                                            color = badgeBackground ?: Color.Black
+                                        )
+                                    }
+                                },
+                            textAlign = TextAlign.Start,
+                            fontSize = (if (co.requireSmallerFontForRouteDisplay(routeNumber)) 18F.sp else 26F.sp) * textScale,
+                            lineHeight = 1.1F.em,
+                            maxLines = 1,
+                            color = badgeForeground,
+                            textDecoration = strike,
+                            text = routeNumberDisplay
+                        )
+                        PlatformText(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = 10.sp.dp),
+                            textAlign = TextAlign.Start,
+                            fontSize = 12.sp,
+                            lineHeight = 12.sp,
+                            maxLines = 1,
+                            text = "Alighting"
+                        )
+                    }
+                }
+                else -> {
+                    PlatformText(
+                        modifier = Modifier.applyIf(badgeBackground != null) {
+                            drawBehind {
+                                drawRoundRect(
+                                    topLeft = Offset(-3.sp.toPx(), 1.sp.toPx()),
+                                    size = Size(size.width + 6.sp.toPx(), size.height - (if (composePlatform.applePlatform) 2 else 3).sp.toPx()),
+                                    cornerRadius = CornerRadius(4.sp.toPx()),
+                                    color = badgeBackground ?: Color.Black
+                                )
+                            }
+                        },
+                        textAlign = TextAlign.Start,
+                        fontSize = (if (co.requireSmallerFontForRouteDisplay(routeNumber)) 22F.sp else 30F.sp) * textScale,
+                        lineHeight = 1.1F.em,
+                        maxLines = 1,
+                        color = badgeForeground,
+                        textDecoration = strike,
+                        text = routeNumberDisplay
+                    )
+                }
+            }
+            if (!simpleStyle && railLine != null) {
+                PlatformText(
+                    textAlign = TextAlign.Start,
+                    fontSize = 14F.sp * textScale,
+                    lineHeight = 1.1F.em,
+                    maxLines = 1,
+                    color = secondLineCoColor,
+                    text = railLine.modeLabel
+                )
+            } else if (!simpleStyle) {
+                PlatformText(
+                    textAlign = TextAlign.Start,
+                    fontSize = 14F.sp * textScale,
+                    lineHeight = 1.1F.em,
+                    maxLines = 1,
+                    text = co.getDisplayFormattedName(routeNumber, Shared.language)
+                        .let { if (Shared.theme.isDarkMode) it else it.transformColors { _, c -> Colored(Color(c.color).adjustBrightness(0.75F).toArgb().toLong()) } }
+                        .asContentAnnotatedString()
+                        .annotatedString
+                )
+            }
+        }
+        if (secondLine.isEmpty() && otherDests == null) {
+            Row(
+                modifier = Modifier.weight(1F),
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                PlatformText(
+                    modifier = Modifier.alignByBaseline(),
+                    textAlign = TextAlign.Start,
+                    lineHeight = 1.1F.em,
+                    fontSize = 22F.sp * textScale,
+                    maxLines = 1,
+                    text = routeDestinationPrefix[Shared.language].asAnnotatedString(SpanStyle(fontSize = TextUnit.Small))
+                )
+                PlatformText(
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .weight(1F)
+                        .userMarquee(),
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    lineHeight = 1.1F.em,
+                    fontSize = 22F.sp * textScale,
+                    maxLines = userMarqueeMaxLines(),
+                    text = dest
+                )
+            }
+        } else {
+            val density = LocalDensity.current
+            var maxHeight by remember(density.density, density.fontScale, secondLine) { mutableIntStateOf(0) }
+            Column (
+                modifier = Modifier
+                    .weight(1F)
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val height = placeable.height.coerceAtLeast(maxHeight)
+                        maxHeight = height
+                        layout(placeable.width, height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    },
+            ) {
+                if (simpleStyle) {
+                    Row(
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        PlatformText(
+                            modifier = Modifier.alignByBaseline(),
+                            textAlign = TextAlign.Start,
+                            lineHeight = 1.1F.em,
+                            fontSize = 17F.sp * textScale,
+                            maxLines = 1,
+                            text = routeDestinationPrefix[Shared.language].asAnnotatedString(SpanStyle(fontSize = TextUnit.Small))
+                        )
+                        PlatformText(
+                            modifier = Modifier
+                                .alignByBaseline()
+                                .userMarquee(),
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Start,
+                            lineHeight = 1.1F.em,
+                            fontSize = 17F.sp * textScale,
+                            maxLines = userMarqueeMaxLines(),
+                            text = dest
+                        )
+                    }
+                    if (secondLine.isNotEmpty()) {
+                        val secondLineCount = secondLine.size.coerceAtLeast(1)
+                        val infiniteTransition = rememberInfiniteTransition(label = "SecondLineCrossFade")
+                        val animatedCurrentLine by infiniteTransition.animateValue(
+                            initialValue = 0,
+                            targetValue = secondLine.size,
+                            typeConverter = Int.VectorConverter,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(5500 * secondLineCount, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "SecondLineCrossFade"
+                        )
+                        Crossfade(
+                            modifier = Modifier.animateContentSize(),
+                            targetState = animatedCurrentLine,
+                            animationSpec = tween(durationMillis = 500, easing = LinearEasing),
+                            label = "SecondLineCrossFade"
+                        ) {
+                            PlatformText(
+                                modifier = Modifier.userMarquee(),
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Start,
+                                fontSize = 11F.sp * textScale,
+                                lineHeight = 1.1F.em,
+                                maxLines = userMarqueeMaxLines(),
+                                text = secondLine[it.coerceIn(secondLine.indices)]
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        PlatformText(
+                            modifier = Modifier.alignByBaseline(),
+                            textAlign = TextAlign.Start,
+                            lineHeight = 1.1F.em,
+                            fontSize = 22F.sp * textScale,
+                            maxLines = 1,
+                            text = routeDestinationPrefix[Shared.language].asAnnotatedString(SpanStyle(fontSize = TextUnit.Small))
+                        )
+                        PlatformText(
+                            modifier = Modifier
+                                .alignByBaseline()
+                                .userMarquee(),
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Start,
+                            lineHeight = 1.1F.em,
+                            fontSize = 22F.sp * textScale,
+                            maxLines = userMarqueeMaxLines(),
+                            text = dest
+                        )
+                    }
+                    otherDests?.let { otherDests ->
+                        for ((otherRoute, otherDest) in otherDests) {
+                            Row(
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                PlatformText(
+                                    modifier = Modifier.alignByBaseline(),
+                                    textAlign = TextAlign.Start,
+                                    lineHeight = 1.1F.em,
+                                    fontSize = 17F.sp * textScale,
+                                    maxLines = 1,
+                                    text = routeDestinationPrefix[Shared.language].asAnnotatedString(SpanStyle(fontSize = TextUnit.Small))
+                                )
+                                PlatformText(
+                                    modifier = Modifier
+                                        .alignByBaseline()
+                                        .weight(1F)
+                                        .userMarquee(),
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Start,
+                                    lineHeight = 1.1F.em,
+                                    fontSize = 17F.sp * textScale,
+                                    maxLines = userMarqueeMaxLines(),
+                                    text = otherDest
+                                )
+                            }
+                        }
+                    }
+                    if (secondLine.isNotEmpty()) {
+                        val secondLineCount = secondLine.size.coerceAtLeast(1)
+                        val infiniteTransition = rememberInfiniteTransition(label = "SecondLineCrossFade")
+                        val animatedCurrentLine by infiniteTransition.animateValue(
+                            initialValue = 0,
+                            targetValue = secondLine.size,
+                            typeConverter = Int.VectorConverter,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(5500 * secondLineCount, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "SecondLineCrossFade"
+                        )
+                        Crossfade(
+                            modifier = Modifier.animateContentSize(),
+                            targetState = animatedCurrentLine,
+                            animationSpec = tween(durationMillis = 500, easing = LinearEasing),
+                            label = "SecondLineCrossFade"
+                        ) {
+                            PlatformText(
+                                modifier = Modifier.userMarquee(),
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Start,
+                                fontSize = 16F.sp * textScale,
+                                lineHeight = 1.1F.em,
+                                maxLines = userMarqueeMaxLines(),
+                                text = secondLine[it.coerceIn(secondLine.indices)]
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (deleteFunction != null) {
+            PlatformButton(
+                modifier = Modifier
+                    .size(50F.dp)
+                    .clip(CircleShape)
+                    .plainTooltip("Remove From History"),
+                colors = ButtonDefaults.clearColors(),
+                contentPadding = PaddingValues(0.dp),
+                onClick = deleteFunction
+            ) {
+                PlatformIcon(
+                    modifier = Modifier.size(32.5F.dp),
+                    painter = PlatformIcons.Filled.Close,
+                    tint = Color.Red,
+                    contentDescription = "Remove From History"
+                )
+            }
+        } else if (showEta && route.stopInfo != null) {
+            ETAElement(key, route, etaResults, etaUpdateTimes, if (simpleStyle) 0.7F else 1.0F, textScale, instance)
+        }
+    }
+}
+
+@Composable
+fun PipModeInterface(
+    instance: AppActiveContext,
+    listName: LocalizedFormattedText,
+    routes: ImmutableList<StopIndexedRouteSearchResultEntry>
+) {
+
+
+    Dialog(
+        onDismissRequest = { /* do nothing */ },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        var size by remember { mutableStateOf(IntSize(599, 336)) }
+        val factor by remember { derivedStateOf { size.height / 336F } }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { size = it },
+            verticalArrangement = Arrangement.Top,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(platformTopBarColor)
+                    .padding(top = 5.dp, bottom = 2.5F.dp, start = 10.dp, end = 10.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AutoResizeText(
+                        modifier = Modifier
+                            .weight(1F)
+                            .alignByBaseline(),
+                        fontSizeRange = FontSizeRange(max = 14.dp.sp * factor),
+                        lineHeight = 1.1F.em,
+                        text = listName[Shared.language].asContentAnnotatedString().annotatedString,
+                        maxLines = 1
+                    )
+                    Image(
+                        modifier = Modifier
+                            .requiredSize(17.dp * factor)
+                            .offset(y = 1.5F.dp)
+                            .padding(start = 2.5F.dp)
+                            .align(Alignment.Top),
+                        painter = painterResource(DrawableResource("icon_max.png")),
+                        contentDescription = "London Transport ETA"
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1F)
+                    .background(platformBackgroundColor)
+                    .padding(top = 2.5F.dp, bottom = 10.dp, start = 10.dp, end = 10.dp),
+                contentAlignment = Alignment.TopStart
+            ) {
+                if (routes.isEmpty()) {
+                    EtaText(
+                        text = "-".asFormattedText(),
+                        seq = 1,
+                        updating = false,
+                        freshness = true,
+                        fontSize = 12F.dp.sp * factor
+                    )
+                } else {
+                    PipETAColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        routes = routes,
+                        fontSize = 12F.dp.sp * factor,
+                        lineRange = 1..4,
+                        dynamicLineRange = true,
+                        instance = instance
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PipETAColumn(
+    modifier: Modifier = Modifier,
+    routes: ImmutableList<StopIndexedRouteSearchResultEntry>,
+    fontSize: TextUnit,
+    lineRange: IntRange,
+    dynamicLineRange: Boolean,
+    instance: AppActiveContext
+) {
+    var etaState: Registry.MergedETAQueryResult<StopIndexedRouteSearchResultEntry>? by remember { mutableStateOf(null) }
+
+    val refreshEta = suspend {
+        val result = Registry.MergedETAQueryResult.merge(buildList {
+            for (route in routes) {
+                add(CoroutineScope(etaUpdateScope).async {
+                    route to Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+                })
+            }
+        }.awaitAll())
+        withContext(Dispatchers.Main) {
+            etaState = result
+        }
+    }
+
+    LaunchedEffect (Unit) {
+        while (true) {
+            refreshEta.invoke()
+            delay(Shared.ETA_UPDATE_INTERVAL.milliseconds)
+        }
+    }
+    RestartEffect {
+        refreshEta.invoke()
+    }
+
+    PipETADisplay(modifier, etaState, Shared.etaDisplayMode, fontSize, lineRange, dynamicLineRange, instance)
+}
+
+@Composable
+fun PipETADisplay(
+    modifier: Modifier,
+    lines: Registry.MergedETAQueryResult<StopIndexedRouteSearchResultEntry>?,
+    etaDisplayMode: ETADisplayMode,
+    fontSize: TextUnit,
+    lineRange: IntRange,
+    dynamicLineRange: Boolean,
+    instance: AppActiveContext
+) {
+    val resolvedText by remember(lineRange, lines, etaDisplayMode) { derivedStateOf { lineRange.associateWith { lines.getResolvedText(it, etaDisplayMode, instance) } } }
+    val updating by remember(lines) { derivedStateOf { lines == null } }
+    var freshness by remember { mutableStateOf(true) }
+
+    val hasPrefix by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.second.isNotEmpty() } } }
+    val hasClockTime by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.clockTime.isNotEmpty() } } }
+    val hasPlatform by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.platform.isNotEmpty() } } }
+    val hasRouteNumber by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.routeNumber.isNotEmpty() } } }
+    val hasDestination by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.destination.isNotEmpty() } } }
+    val hasTime by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.time.isNotEmpty() } } }
+    val hasOperator by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.operator.isNotEmpty() } } }
+    val hasRemark by remember(resolvedText) { derivedStateOf { resolvedText.any { it.value.third.remark.isNotEmpty() } } }
+
+    val columns by remember(resolvedText) { derivedStateOf { buildList {
+        if (hasPrefix) {
+            add(TableColumn(width = TableColumnWidth.Wrap))
+            add(TableColumn(width = TableColumnWidth.Wrap))
+        }
+        if (hasClockTime) add(TableColumn(width = TableColumnWidth.Wrap, alignment = Alignment.End))
+        if (hasPlatform) add(TableColumn(width = TableColumnWidth.Wrap))
+        if (hasRouteNumber) add(TableColumn(width = TableColumnWidth.Wrap))
+        if (hasDestination) add(TableColumn(width = TableColumnWidth.Weight(1F)))
+        if (hasTime) add(TableColumn(
+            width = TableColumnWidth.Wrap,
+            alignment = if ((lines?.nextScheduledBus?: -1) < 0) Alignment.Start else Alignment.End
+        ))
+        if (hasOperator) add(TableColumn(width = TableColumnWidth.Wrap))
+        if (hasRemark) add(TableColumn(width = TableColumnWidth.Weight(1F)))
+    } } }
+
+    LaunchedEffect (lines) {
+        while (true) {
+            freshness = lines?.isOutdated() != true
+            delay(500.milliseconds)
+        }
+    }
+
+    BoxWithConstraints {
+        val rowHeight = 26.fontScaledDp(0.5F) * (fontSize.px / 18.sp.px)
+        val range = if (dynamicLineRange && maxHeight != Dp.Infinity) {
+            lineRange.first..lineRange.last.coerceAtMost((maxHeight / rowHeight).floorToInt())
+        } else {
+            lineRange
+        }
+        Table(
+            modifier = modifier.fillMaxWidth(),
+            columns = { columns[it] },
+            columnsCount = columns.size,
+            rowDivider = { Spacer(modifier = Modifier.size(1.dp)) },
+            rows = { TableRow(alignment = TableRowAlignment.Baseline(FirstBaseline)) }
+        ) {
+            for (seq in range) {
+                if (hasPrefix) {
+                    EtaText(resolvedText[seq]!!.second, seq, updating, freshness, fontSize)
+                    Spacer(modifier = Modifier.width(5.dp))
+                }
+                if (hasClockTime) {
+                    EtaText(resolvedText[seq]!!.third.clockTime, seq, updating, freshness, fontSize)
+                }
+                if (hasPlatform) {
+                    EtaText(resolvedText[seq]!!.third.platform, seq, updating, freshness, fontSize)
+                }
+                if (hasRouteNumber) {
+                    EtaText(resolvedText[seq]!!.third.routeNumber, seq, updating, freshness, fontSize)
+                }
+                if (hasDestination) {
+                    EtaText(resolvedText[seq]!!.third.destination, seq, updating, freshness, fontSize)
+                }
+                if (hasTime) {
+                    EtaText(resolvedText[seq]!!.third.time, seq, updating, freshness, fontSize)
+                }
+                if (hasOperator) {
+                    EtaText(resolvedText[seq]!!.third.operator, seq, updating, freshness, fontSize)
+                }
+                if (hasRemark) {
+                    EtaText(resolvedText[seq]!!.third.remark, seq, updating, freshness, fontSize)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ETAElement(
+    key: String,
+    route: StopIndexedRouteSearchResultEntry,
+    etaResults: ImmutableState<out MutableMap<String, Registry.ETAQueryResult>>,
+    etaUpdateTimes: ImmutableState<out MutableMap<String, Long>>,
+    fontSizeScale: Float,
+    textScale: Float,
+    instance: AppActiveContext
+) {
+    val etaTextScale = fontSizeScale * textScale
+    var etaState by remember { mutableStateOf(etaResults.value[key]) }
+
+    LaunchedEffect (Unit) {
+        etaUpdateTimes.value[key]?.apply {
+            delay((etaUpdateTimes.value[key]?.let { (Shared.ETA_UPDATE_INTERVAL - (currentTimeMillis() - it)).coerceAtLeast(0) }?: 0).milliseconds)
+        }
+        while (true) {
+            val result = CoroutineScope(etaUpdateScope).async {
+                Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+            }.await()
+            etaState = result
+            etaResults.value[key] = result
+            if (!result.isConnectionError) {
+                etaUpdateTimes.value[key] = currentTimeMillis()
+            }
+            delay(Shared.ETA_UPDATE_INTERVAL.milliseconds)
+        }
+    }
+    RestartEffect {
+        val result = CoroutineScope(etaUpdateScope).async {
+            Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+        }.await()
+        etaState = result
+        etaResults.value[key] = result
+        if (!result.isConnectionError) {
+            etaUpdateTimes.value[key] = currentTimeMillis()
+        }
+    }
+
+    Column (
+        modifier = Modifier.applyIf(composePlatform.browserEnvironment) {
+            offset(y = 5.dp)
+        },
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Center
+    ) {
+        val eta = etaState
+        if (eta != null && !eta.isConnectionError) {
+            if (eta.nextScheduledBus !in 0..59) {
+                if (eta.isRailEndOfLine) {
+                    PlatformIcon(
+                        modifier = Modifier.size(30.dp * fontSizeScale),
+                        painter = PlatformIcons.Outlined.LineEndCircle,
+                        contentDescription = route.route!!.endOfLineText[Shared.language],
+                        tint = etaColor,
+                    )
+                } else {
+                    PlatformIcon(
+                        modifier = Modifier.size(30.dp * fontSizeScale),
+                        painter = PlatformIcons.Outlined.Schedule,
+                        contentDescription = "No scheduled departures at this moment",
+                        tint = etaColor,
+                    )
+                }
+            } else {
+                val (text, lineHeight) = when (Shared.etaDisplayMode) {
+                    ETADisplayMode.COUNTDOWN -> {
+                        val (text1, text2) = eta.firstLine.shortText
+                        buildAnnotatedString {
+                            append(text1, SpanStyle(fontSize = 27.sp * etaTextScale, color = etaColor))
+                            append("\n")
+                            append(text2, SpanStyle(fontSize = 14.sp * etaTextScale, color = etaColor))
+                            (2..3).mapNotNull {
+                                val (eText1, eText2) = eta[it].shortText
+                                if (eText1.isBlank() || eText2 != text2) {
+                                    null
+                                } else {
+                                    eText1
+                                }
+                            }.takeIf { it.isNotEmpty() }?.joinToString(", ", postfix = text2)?.apply {
+                                append("\n")
+                                append(this, SpanStyle(fontSize = 11.sp * etaTextScale))
+                            }
+                        } to 1.1F.em
+                    }
+                    ETADisplayMode.CLOCK_TIME -> {
+                        val text1 = eta.getResolvedText(1, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
+                        buildAnnotatedString {
+                            append(text1, SpanStyle(fontSize = 20.sp * etaTextScale, color = etaColor, fontWeight = FontWeight.Bold))
+                            (2..3).forEach {
+                                val eText1 = eta.getResolvedText(it, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
+                                if (eText1.length > 1) {
+                                    append("\n")
+                                    append(eText1, SpanStyle(fontSize = 16.sp * etaTextScale))
+                                }
+                            }
+                        } to 1.4F.em
+                    }
+                    ETADisplayMode.CLOCK_TIME_WITH_COUNTDOWN -> {
+                        val text1 = eta.getResolvedText(1, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
+                        val (text2, text3) = eta.firstLine.shortText
+                        buildAnnotatedString {
+                            append(text1, SpanStyle(fontSize = 20.sp * etaTextScale, color = etaColor, fontWeight = FontWeight.Bold))
+                            append("  ")
+                            append(text2, SpanStyle(fontSize = 20.sp * etaTextScale, color = etaColor, fontWeight = FontWeight.Bold))
+                            append(text3, SpanStyle(fontSize = 12.sp * etaTextScale, color = etaColor))
+                            (2..3).forEach {
+                                val eText1 = eta.getResolvedText(it, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
+                                if (eText1.length > 1) {
+                                    val (eText2, eText3) = eta[it].shortText
+                                    append("\n")
+                                    append(eText1, SpanStyle(fontSize = 16.sp * etaTextScale))
+                                    append("  ")
+                                    append(eText2, SpanStyle(fontSize = 16.sp * etaTextScale))
+                                    append(eText3, SpanStyle(fontSize = 10.sp * etaTextScale))
+                                }
+                            }
+                        } to 1.4F.em
+                    }
+                }
+                PlatformText(
+                    textAlign = TextAlign.End,
+                    fontSize = 14.sp * etaTextScale,
+                    color = etaSecondColor,
+                    lineHeight = lineHeight,
+                    maxLines = 3,
+                    text = text
+                )
+            }
+        }
+    }
+}

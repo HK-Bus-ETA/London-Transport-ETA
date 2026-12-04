@@ -1,0 +1,41 @@
+<!--
+  ~ This file is part of LondonTransportETA.
+  ~
+  ~ Copyright (C) 2026. LoohpJames <jamesloohp@gmail.com>
+  ~ Copyright (C) 2026. Contributors
+  ~
+  ~ This program is free software: you can redistribute it and/or modify
+  ~ it under the terms of the GNU General Public License as published by
+  ~ the Free Software Foundation, either version 3 of the License, or
+  ~ (at your option) any later version.
+  ~
+  ~ This program is distributed in the hope that it will be useful,
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~ GNU General Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU General Public License
+  ~ along with this program. If not, see <https://www.gnu.org/licenses/>.
+  -->
+
+<!-- Wheelchair symbol from the legend in TfL's standard Tube map. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="7.4"
+    android:viewportHeight="7.4">
+    <group android:translateX="-55.17" android:translateY="-661.2495">
+        <path
+            android:fillColor="#2C338E"
+            android:pathData="M 58.871094 661.269531 C 60.90625 661.269531 62.550781 662.914062 62.550781 664.949219 C 62.550781 666.980469 60.90625 668.628906 58.871094 668.628906 C 56.839844 668.628906 55.195312 666.980469 55.195312 664.949219 C 55.195312 662.914062 56.839844 661.269531 58.871094 661.269531 " />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M 57.625 666.019531 C 57.800781 666.597656 58.335938 667.019531 58.972656 667.019531 C 59.746094 667.019531 60.375 666.394531 60.375 665.617188 C 60.375 665.207031 60.199219 664.84375 59.921875 664.585938 L 60.003906 663.976562 C 60.546875 664.320312 60.90625 664.925781 60.90625 665.617188 C 60.90625 666.6875 60.039062 667.554688 58.972656 667.554688 C 58.277344 667.554688 57.667969 667.1875 57.324219 666.640625 Z M 57.625 666.019531 " />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M 58.933594 662.511719 C 58.933594 662.816406 59.175781 663.054688 59.480469 663.054688 C 59.777344 663.054688 60.019531 662.816406 60.019531 662.511719 C 60.019531 662.210938 59.777344 661.96875 59.480469 661.96875 C 59.175781 661.96875 58.933594 662.210938 58.933594 662.511719 " />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M 59.226562 663.46875 L 59.171875 663.855469 L 57.996094 663.855469 C 57.996094 663.855469 57.75 663.871094 57.75 664.117188 C 57.75 664.347656 57.996094 664.375 57.996094 664.375 L 59.097656 664.375 L 59.042969 664.742188 L 57.554688 664.742188 C 57.554688 664.742188 57.453125 664.742188 57.398438 664.792969 C 57.359375 664.835938 57.304688 664.949219 57.304688 664.949219 L 56.476562 666.640625 C 56.476562 666.640625 56.382812 666.855469 56.625 666.984375 C 56.863281 667.109375 57.007812 666.871094 57.007812 666.871094 L 57.664062 665.53125 C 57.664062 665.53125 57.71875 665.445312 57.78125 665.417969 C 57.851562 665.378906 57.914062 665.378906 57.914062 665.378906 L 59.273438 665.378906 C 59.273438 665.378906 59.414062 665.378906 59.53125 665.265625 C 59.648438 665.15625 59.664062 665.03125 59.664062 665.03125 L 59.867188 663.5625 C 59.867188 663.5625 59.863281 663.257812 59.542969 663.242188 C 59.304688 663.222656 59.226562 663.46875 59.226562 663.46875 " />
+    </group>
+</vector>

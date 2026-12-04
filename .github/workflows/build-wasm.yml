@@ -1,0 +1,80 @@
+name: Build Wasm
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasm-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: LondonTransportETA
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the web app
+        run: ./gradlew :composeApp:wasmJsBrowserDistribution
+      - uses: actions/upload-artifact@v7
+        with:
+          name: london-transport-eta-web
+          path: LondonTransportETA/composeApp/build/dist/wasmJs/productionExecutable/
+          if-no-files-found: error
+      - name: Check deployment credentials
+        if: github.repository == 'HK-Bus-ETA/London-Transport-ETA' && github.ref == 'refs/heads/main'
+        env:
+          WEB_DEPLOY_KEY: ${{ secrets.WEB_DEPLOY_KEY }}
+        run: |
+          if [ -z "$WEB_DEPLOY_KEY" ]; then
+            echo "::error::Set WEB_DEPLOY_KEY to a write-enabled deploy key for London-Transport-ETA-App."
+            exit 1
+          fi
+      - name: Check out the App repository
+        if: github.repository == 'HK-Bus-ETA/London-Transport-ETA' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v7
+        with:
+          repository: HK-Bus-ETA/London-Transport-ETA-App
+          ref: main
+          path: app-publish
+          ssh-key: ${{ secrets.WEB_DEPLOY_KEY }}
+      - name: Publish the web app
+        if: github.repository == 'HK-Bus-ETA/London-Transport-ETA' && github.ref == 'refs/heads/main'
+        working-directory: app-publish
+        run: |
+          bundle="$GITHUB_WORKSPACE/LondonTransportETA/composeApp/build/dist/wasmJs/productionExecutable"
+          test -s "$bundle/index.html"
+          test -s "$bundle/composeApp.js"
+
+          rsync -r --delete \
+            --exclude='/.git' \
+            --exclude='/.github' \
+            --exclude='/.well-known' \
+            --exclude='/.nojekyll' \
+            --exclude='/CNAME' \
+            --exclude='/404.html' \
+            --exclude='/LICENSE' \
+            "$bundle/" ./
+
+          git add -A
+          git diff --cached --quiet -- .github .well-known .nojekyll CNAME 404.html LICENSE
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Publish web app from $GITHUB_SHA"
+          git push origin HEAD:main

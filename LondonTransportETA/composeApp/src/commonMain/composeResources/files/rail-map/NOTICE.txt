@@ -1,0 +1,9 @@
+London Underground Overground DLR Crossrail map by Sameboat and Wikimedia contributors.
+Source and revision history: https://commons.wikimedia.org/wiki/File:London_Underground_Overground_DLR_Crossrail_map.svg
+Artwork and derived map assets: Creative Commons Attribution-ShareAlike 4.0 International.
+Licence: https://creativecommons.org/licenses/by-sa/4.0/
+
+The original SVG is included. London Transport ETA prepares an SVG for
+display with its text outlined, makes fare zones and step-free markers always visible, and removes
+toggles, the header, map keys and information links. The app adds station selection and
+service overlays using Transport for London data.

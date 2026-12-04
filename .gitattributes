@@ -1,0 +1,4 @@
+# Detect text files and normalize line endings in the repository.
+* text=auto
+gradlew text eol=lf
+gradlew.bat text eol=crlf

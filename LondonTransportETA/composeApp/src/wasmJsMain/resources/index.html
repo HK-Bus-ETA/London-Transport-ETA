@@ -1,0 +1,78 @@
+<!--
+  ~ This file is part of LondonTransportETA.
+  ~
+  ~ Copyright (C) 2026. LoohpJames <jamesloohp@gmail.com>
+  ~ Copyright (C) 2026. Contributors
+  ~
+  ~ This program is free software: you can redistribute it and/or modify
+  ~ it under the terms of the GNU General Public License as published by
+  ~ the Free Software Foundation, either version 3 of the License, or
+  ~ (at your option) any later version.
+  ~
+  ~ This program is distributed in the hope that it will be useful,
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~ GNU General Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU General Public License
+  ~ along with this program. If not, see <https://www.gnu.org/licenses/>.
+  -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="minimal-ui, width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#5bbad5">
+    <meta name="msapplication-TileColor" content="#DA532C">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFDAD7">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)"  content="#201A1A">
+    <meta name="london-catalogue-base-url" content="https://data.londontransporteta.co.uk/">
+    <meta name="description" content="Live arrivals for London buses, trains and trams.">
+    <meta property="og:title" content="London Transport ETA">
+    <title>London Transport ETA</title>
+
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://unpkg.com/wasm-feature-detect/dist/umd/index.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+    <script type="application/javascript" src="MapView.js" defer></script>
+    <script type="application/javascript" src="FileSaver.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/11.10.0/firebase-analytics-compat.js"></script>
+    <script defer src="/Firebase.js"></script>
+    <script type="application/javascript" src="Main.js"></script>
+    <script type="application/javascript" src="Defer.js" defer></script>
+    <!--suppress HtmlUnknownTarget -->
+    <script type="application/javascript" src="composeApp.js"></script>
+
+    <link rel="preload" as="fetch" href="fonts/NotoSansHK-Regular.ttf">
+    <link rel="preload" as="fetch" href="fonts/NotoSansHK-Bold.ttf">
+</head>
+<body>
+    <div id="splash" class="splash">
+        <img src="icon_max.png" alt="London Transport ETA">
+        <p class="splash-title">London Transport ETA</p>
+        <p class="splash-subtitle"></p>
+        <p class="splash-bottom">Loading…</p>
+    </div>
+    <div id="download-app-backdrop" class="modal-backdrop" style="display: none;"></div>
+    <div id="download-app" class="modal-bottom-sheet" style="display: none;">
+        <div class="modal-content">
+            <button id="continue-button" class="continue-button" onclick="setDownloadAppSheetVisible(false, false);" style="margin-bottom: 10px;">
+                Checking your browser
+            </button>
+        </div>
+    </div>
+    <div class="compose-target" id="compose-target"></div>
+</body>
+</html>

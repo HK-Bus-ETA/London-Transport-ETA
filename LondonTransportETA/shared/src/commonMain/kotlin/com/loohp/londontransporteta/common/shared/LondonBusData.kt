@@ -1,0 +1,316 @@
+/*
+ * This file is part of LondonTransportETA.
+ *
+ * Copyright (C) 2026. LoohpJames <jamesloohp@gmail.com>
+ * Copyright (C) 2026. Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.loohp.londontransporteta.common.shared
+
+import co.touchlab.stately.collections.ConcurrentMutableMap
+import com.loohp.londontransporteta.common.objects.DataContainer
+import com.loohp.londontransporteta.common.objects.londonRailViaSuffix
+import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
+import com.loohp.londontransporteta.common.utils.currentEpochSeconds
+import com.loohp.londontransporteta.common.utils.decodeFromStringReadChannel
+import com.loohp.londontransporteta.common.utils.getJSONResponse
+import com.loohp.londontransporteta.common.utils.getTextResponseWithPercentageCallback
+import com.loohp.londontransporteta.common.utils.optLong
+import com.loohp.londontransporteta.common.utils.optString
+import com.loohp.londontransporteta.common.utils.parseInstant
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+
+internal object LondonBusData {
+
+    const val API = "https://api.tfl.gov.uk"
+    private const val ARRIVALS_CACHE_SECONDS = 15L
+    private val catalogueVersionPattern = Regex("[0-9a-f]{64}")
+    private val arrivalsByLine = ConcurrentMutableMap<String, LineArrivals>()
+    private val departuresByStation = ConcurrentMutableMap<Pair<String, String>, LineArrivals>()
+
+    private class LineArrivals {
+        val lock = Mutex()
+        var predictions = emptyList<Arrival>()
+        var fetchedAt: Long? = null
+    }
+
+    data class CatalogueManifest(val version: String, val updatedTime: Long, val size: Long)
+
+    suspend fun getCatalogueManifest(baseUrl: String, refreshToken: Long?): CatalogueManifest? {
+        val base = baseUrl.trimEnd('/')
+        val query = refreshToken?.let { "?refresh=$it" }.orEmpty()
+        val manifest = getJSONResponse<JsonObject>("$base/manifest.json$query") ?: return null
+        val version = manifest.optString("version")
+        val updatedTime = manifest.optLong("updatedTime")
+        if (!catalogueVersionPattern.matches(version) || updatedTime <= 0) return null
+        val size = manifest.optLong("size").takeIf { it > 0 } ?: -1L
+        return CatalogueManifest(version, updatedTime, size)
+    }
+
+    suspend fun downloadCatalogue(
+        baseUrl: String,
+        manifest: CatalogueManifest,
+        refreshToken: Long?,
+        onProgress: (Float) -> Unit
+    ): DataContainer? {
+        val base = baseUrl.trimEnd('/')
+        val query = refreshToken?.let { "?refresh=$it" }.orEmpty()
+        val url = "$base/data-${manifest.version}.json$query"
+        val json = getTextResponseWithPercentageCallback(url, manifest.size, onProgress) {
+            JsonIgnoreUnknownKeys.decodeFromStringReadChannel<JsonObject>(it)
+        } ?: return null
+        val data = LondonCatalogue.decode(json)
+        if (data.dataSheet.routeList.isEmpty() || data.dataSheet.stopList.isEmpty()) return null
+        return data.copy(catalogueVersion = manifest.version, updatedTime = manifest.updatedTime)
+    }
+
+    suspend fun getArrivals(
+        lineId: String,
+        stopId: String,
+        direction: String,
+        destinations: Set<String>? = null,
+        destinationsInOtherDirections: Set<String> = emptySet()
+    ): List<Arrival> {
+        val predictions = getLineArrivals(lineId)
+        val now = currentEpochSeconds
+        return predictions.filter {
+            it.stopId == stopId && it.expectedArrival >= now &&
+                it.matchesDirection(direction, destinations, destinationsInOtherDirections)
+        }.sortedBy { it.expectedArrival }
+    }
+
+    data class BusStopPass(val stopIndex: Int, val previousStops: List<String>, val nextStops: List<String>)
+
+    suspend fun getBusArrivals(
+        lineId: String,
+        stopId: String,
+        direction: String,
+        stopIndex: Int,
+        passes: List<BusStopPass>
+    ): List<Arrival> {
+        if (passes.none { it.stopIndex == stopIndex }) return getArrivals(lineId, stopId, direction)
+        val predictions = getLineArrivals(lineId).filter { it.direction == direction }
+        val now = currentEpochSeconds
+        return filterBusStopPass(predictions, stopId, stopIndex, passes)
+            .filter { it.expectedArrival >= now }.sortedBy { it.expectedArrival }
+    }
+
+    internal fun filterBusStopPass(
+        predictions: List<Arrival>,
+        stopId: String,
+        stopIndex: Int,
+        passes: List<BusStopPass>
+    ): List<Arrival> {
+        val atStop = predictions.filter { it.stopId == stopId }
+        val knownVehicles = atStop.mapTo(mutableSetOf()) { it.vehicleId }.apply { remove("") }
+        val byVehicle = predictions.filter { it.vehicleId in knownVehicles }.groupBy { it.vehicleId }
+        val passByArrival = mutableMapOf<Arrival, Int>()
+        for (vehiclePredictions in byVehicle.values) {
+            val timeline = vehiclePredictions.groupBy { it.expectedArrival }.entries.sortedBy { it.key }
+            val stopAtTime = timeline.map { (_, arrivals) -> arrivals.map { it.stopId }.distinct().singleOrNull() }
+            for ((index, group) in timeline.withIndex()) {
+                if (stopAtTime[index] != stopId) continue
+                val previous = stopAtTime.getOrNull(index - 1)
+                val next = stopAtTime.getOrNull(index + 1)
+                // Consecutive predictions for the same vehicle can straddle two trips.
+                // Assign a pass only when the neighboring stop evidence identifies one row.
+                val matches = passes.filter {
+                    (previous != null && it.previousStops.firstOrNull() == previous) ||
+                        (next != null && it.nextStops.firstOrNull() == next)
+                }.ifEmpty {
+                    // When an adjacent prediction is missing, require two stops in route order.
+                    // Stop at another prediction for this stop ID so evidence cannot cross that visit.
+                    fun nearby(indices: IntProgression): List<String> = indices.asSequence()
+                        .takeWhile { row -> timeline[row].value.none { it.stopId == stopId } }
+                        .mapNotNull { stopAtTime[it] }.toList()
+                    val earlier = nearby(index - 1 downTo 0)
+                    val later = nearby(index + 1 until timeline.size)
+                    passes.filter { matchesBusPassSegment(it.previousStops, earlier) || matchesBusPassSegment(it.nextStops, later) }
+                }
+                val matchedIndex = matches.map { it.stopIndex }.distinct().singleOrNull() ?: continue
+                for (arrival in group.value) passByArrival[arrival] = matchedIndex
+            }
+        }
+        return atStop.distinct().filter { (passByArrival[it] ?: stopIndex) == stopIndex }
+    }
+
+    private fun matchesBusPassSegment(orderedStops: List<String>, observedStops: List<String>): Boolean {
+        val firstTwo = observedStops.asSequence().filter { it in orderedStops }.distinct().take(2).toList()
+        return firstTwo.size == 2 && orderedStops.indexOf(firstTwo[0]) < orderedStops.lastIndexOf(firstTwo[1])
+    }
+
+    private suspend fun getLineArrivals(lineId: String): List<Arrival> {
+        val key = lineId.lowercase()
+        val line = arrivalsByLine.getOrPut(key) { LineArrivals() }
+        return line.lock.withLock {
+            val now = currentEpochSeconds
+            val fetchedAt = line.fetchedAt
+            if (fetchedAt == null || now - fetchedAt !in 0L until ARRIVALS_CACHE_SECONDS) {
+                val response = requireNotNull(getJSONResponse<JsonArray>("$API/Line/${key.encodeURLPathPart()}/Arrivals")) {
+                    "TfL arrivals unavailable"
+                }
+                line.predictions = response.mapNotNull { item ->
+                    val prediction = item.jsonObject
+                    val expectedArrival = runCatching { prediction.optString("expectedArrival").parseInstant().epochSeconds }.getOrNull()
+                        ?: return@mapNotNull null
+                    Arrival(
+                        stopId = prediction.optString("naptanId"),
+                        direction = prediction.optString("direction"),
+                        destination = prediction.optString("destinationName"),
+                        destinationId = prediction.optString("destinationNaptanId"),
+                        via = londonRailViaSuffix.find(prediction.optString("towards").trim())
+                            ?.groupValues?.get(1)?.trim().orEmpty(),
+                        platformName = prediction.optString("platformName"),
+                        expectedArrival = expectedArrival,
+                        vehicleId = (prediction["vehicleId"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(),
+                        predictionId = (prediction["id"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+                    )
+                }
+                line.fetchedAt = currentEpochSeconds
+            }
+            line.predictions
+        }
+    }
+
+    private fun Arrival.matchesDirection(
+        direction: String,
+        destinations: Set<String>?,
+        destinationsInOtherDirections: Set<String>
+    ): Boolean {
+        if (destinations == null) return this.direction == direction
+        if (destinationId.isEmpty()) return destinations.isNotEmpty() && this.direction == direction
+        if (destinationId !in destinations) return false
+        if (destinationId !in destinationsInOtherDirections) return true
+        // A loop can reach the same destination in either direction. Use TfL's direction when supplied.
+        return when (this.direction) {
+            "inbound", "outbound" -> this.direction == direction
+            else -> true
+        }
+    }
+
+    suspend fun getRailDepartures(lineId: String, stopId: String, destinations: Set<String>): List<Arrival> {
+        val line = lineId.lowercase()
+        val key = line to stopId
+        if (departuresByStation.size >= 128 && key !in departuresByStation) departuresByStation.clear()
+        val cache = departuresByStation.getOrPut(key) { LineArrivals() }
+        val predictions = cache.lock.withLock {
+            val now = currentEpochSeconds
+            val fetchedAt = cache.fetchedAt
+            if (fetchedAt == null || now - fetchedAt !in 0L until ARRIVALS_CACHE_SECONDS) {
+                val response = getJSONResponse<JsonArray>(
+                    "$API/StopPoint/${stopId.encodeURLPathPart()}/ArrivalDepartures?lineIds=${line.encodeURLPathPart()}"
+                ) ?: return@withLock emptyList()
+                cache.predictions = response.mapNotNull { item ->
+                    val row = item as? JsonObject ?: return@mapNotNull null
+                    if (row.optString("departureStatus").startsWith("Cancel", ignoreCase = true)) return@mapNotNull null
+                    val time = runCatching { row.optString("estimatedTimeOfDeparture").parseInstant().epochSeconds }
+                        .getOrNull() ?: return@mapNotNull null
+                    Arrival(
+                        stopId = stopId,
+                        direction = "",
+                        destination = row.optString("destinationName"),
+                        destinationId = row.optString("destinationNaptanId"),
+                        via = "",
+                        platformName = row.optString("platformName"),
+                        expectedArrival = time,
+                        vehicleId = "",
+                        predictionId = ""
+                    )
+                }
+                cache.fetchedAt = currentEpochSeconds
+            }
+            cache.predictions
+        }
+        val now = currentEpochSeconds
+        return predictions.filter { it.expectedArrival >= now && it.destinationId in destinations }
+    }
+
+    fun mergeRailArrivals(predictions: List<Arrival>): List<Arrival> {
+        val byService = predictions.distinct().sortedBy { it.expectedArrival }.groupBy {
+            RailArrivalKey(
+                it.stopId, it.direction, it.destinationId.ifBlank { it.destination }, it.vehicleId,
+                if (it.vehicleId.isEmpty()) it.predictionId else ""
+            )
+        }
+        return byService.flatMap { (service, arrivals) ->
+            // Some rail feeds omit vehicle IDs and reuse prediction IDs across several trains.
+            // Pair only near-simultaneous records for different platforms within the same service.
+            if (service.vehicleId.isEmpty() && (service.predictionId.isEmpty() || service.destination.isEmpty())) {
+                return@flatMap arrivals
+            }
+            buildList<Arrival> {
+                for (arrival in arrivals) {
+                    val previous = lastOrNull()
+                    val labels = arrival.platformLabels
+                    if (previous != null && arrival.expectedArrival - previous.expectedArrival <= 1 &&
+                        previous.platformLabels.isNotEmpty() && labels.isNotEmpty() &&
+                        labels.none { it in previous.platformLabels }
+                    ) {
+                        val platforms = (previous.platformLabels + labels).sortedWith(
+                            compareBy({ it.takeWhile(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }, { it })
+                        )
+                        this[lastIndex] = previous.copy(
+                            via = previous.via.ifBlank { arrival.via },
+                            mergedPlatformLabels = platforms
+                        )
+                    } else {
+                        add(arrival)
+                    }
+                }
+            }
+        }.sortedBy { it.expectedArrival }
+    }
+
+    private data class RailArrivalKey(
+        val stopId: String,
+        val direction: String,
+        val destination: String,
+        val vehicleId: String,
+        val predictionId: String
+    )
+
+    private val platformPrefix = Regex("\\bPlatforms?\\s+", RegexOption.IGNORE_CASE)
+    private val platformToken = Regex("[0-9]{1,2}[A-Za-z]?|[A-Za-z]")
+    private val platformSeparator = Regex("""\s*(?:/|&|,|\band\b)\s*""", RegexOption.IGNORE_CASE)
+
+    data class Arrival(
+        val stopId: String,
+        val direction: String,
+        val destination: String,
+        val expectedArrival: Long,
+        val destinationId: String,
+        val via: String,
+        val platformName: String,
+        val vehicleId: String,
+        val predictionId: String,
+        private val mergedPlatformLabels: List<String>? = null
+    ) {
+        val platformLabels: List<String>
+            get() {
+                mergedPlatformLabels?.let { return it }
+                val value = platformPrefix.find(platformName)?.let { platformName.substring(it.range.last + 1) }
+                    ?: platformName.trim()
+                return value.split(platformSeparator).map(String::trim)
+                    .filter(platformToken::matches).map(String::uppercase).distinct()
+            }
+    }
+}

@@ -1,0 +1,10 @@
+/* 
+  InfoPlist.strings
+  London Transport ETA Watch App
+
+  Created by LOOHP on 13/2/2024.
+  
+*/
+"CFBundleName" = "London Transport ETA";
+"CFBundleDisplayName" = "London Transport ETA";
+"NSLocationWhenInUseUsageDescription" = "Location is used to locate nearby bus stops";
