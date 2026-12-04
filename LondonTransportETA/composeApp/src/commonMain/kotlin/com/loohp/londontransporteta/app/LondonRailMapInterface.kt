@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -1461,7 +1462,7 @@ private fun RailMapDepartures(
             }
             HorizontalDivider()
         }
-        Box(Modifier.fillMaxWidth().height(112.dp).padding(5.dp), contentAlignment = Alignment.TopStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(5.dp), contentAlignment = Alignment.TopStart) {
             ETADisplay(Modifier, eta, Shared.etaDisplayMode, true, 16.sp, 1..4, false, instance)
         }
     }
