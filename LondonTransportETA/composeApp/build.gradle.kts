@@ -31,7 +31,6 @@ plugins {
     alias(libs.plugins.googleServices)
     alias(libs.plugins.jetbrainsCompose)
     alias(libs.plugins.kotlinSerialization)
-    alias(libs.plugins.googleDevToolsKsp)
     alias(libs.plugins.compose.compiler)
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
     id("com.google.osdetector") version "1.7.3"
