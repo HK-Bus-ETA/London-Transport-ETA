@@ -102,6 +102,7 @@ import com.loohp.londontransporteta.common.objects.indexOfName
 import com.loohp.londontransporteta.common.objects.isDefaultGroup
 import com.loohp.londontransporteta.common.objects.isTrain
 import com.loohp.londontransporteta.common.objects.stop
+import com.loohp.londontransporteta.common.objects.moveRouteListEntry
 import com.loohp.londontransporteta.common.objects.toRouteSearchResult
 import com.loohp.londontransporteta.common.objects.toStopIndexed
 import com.loohp.londontransporteta.common.shared.Registry
@@ -409,7 +410,9 @@ fun FavouriteRouteStopInterface(instance: AppActiveContext, visible: Boolean) {
                             reorderable = { from, to ->
                                 val groups = Shared.favoriteRouteStops.value.toMutableList()
                                 val groupIndex = groups.indexOfName(favouriteRouteStop.name)
-                                val newList = groups[groupIndex].let { (name, list) -> FavouriteRouteGroup(name, list.toMutableList().apply { add(to.index, removeAt(from.index)) }) }
+                                val newList = groups[groupIndex].let { (name, list) ->
+                                    FavouriteRouteGroup(name, list.moveRouteListEntry(instance, location, from.index, to.index))
+                                }
                                 groups[groupIndex] = newList
                                 routes[name] = newList.favouriteRouteStops.toRouteSearchResult(instance, location).toStopIndexed(instance).asImmutableList()
                                 CoroutineScope(Dispatchers.IO).launch {

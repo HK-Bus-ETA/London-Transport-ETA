@@ -1113,8 +1113,8 @@ fun RouteRow(
     val railLine = co.takeIf { it.isRail }
     val routeNumberDisplay = co.getListDisplayRouteNumber(routeNumber, true)
     val railEndpoints = remember(route, co, instance) {
-        if (railLine == null || route.stopInfo != null) null
-        else Registry.getInstance(instance).getLondonRailEndpoints(route.route!!, co)
+        if (railLine == null) null
+        else Registry.getInstance(instance).getLondonRailEndpoints(route.route!!, co, route.stopInfo?.stopId)
     }
     val dest = railEndpoints?.second?.asAnnotatedString(
         if (Shared.disableBoldDest) SpanStyle() else SpanStyle(fontWeight = FontWeight.Bold)

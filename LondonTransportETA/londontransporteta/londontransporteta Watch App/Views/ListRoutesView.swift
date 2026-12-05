@@ -300,7 +300,7 @@ struct ListRoutesView: AppScreenView {
             stopClosures?.status(stopId: $0.stopId, routeNumber: route.route!.routeNumber)
         } : nil
         let railLine = route.co.isRail ? route.co : nil
-        let railEndpoints = railLine != nil && route.stopInfo == nil ? registry(appContext).getLondonRailEndpoints(route: route.route!, co: route.co) : nil
+        let railEndpoints = railLine != nil ? registry(appContext).getLondonRailEndpoints(route: route.route!, co: route.co, stopId: route.stopInfo?.stopId) : nil
         let color = railLine.map { LondonRailDiagramKt.londonRailWatchColor(argb: $0.color).asColor() } ?? route.co.getColor(routeNumber: route.route!.routeNumber, elseColor: 0xFFFFFFFF as Int64).asColor()
         let dest = (railEndpoints?.second as? String).map { FormattedTextKt.asFormattedText($0, style: [].asKt()) } ?? route.resolvedDestFormatted(prependTo: false, context: appContext, style: KotlinArray(size: 0) { _ in nil }).get(language: Shared().language)
         let altSize = route.co.requireSmallerFontForRouteDisplay(routeNumber: route.route!.routeNumber)

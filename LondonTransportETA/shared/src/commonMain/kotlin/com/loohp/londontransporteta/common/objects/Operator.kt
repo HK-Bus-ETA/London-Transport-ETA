@@ -106,16 +106,10 @@ class Operator private constructor(
         }
     }
 
-    private val railSearchNames = if (isRail) {
-        listOf(name, displayName, shortName, "$displayName line").map(::normalizeLondonRouteSearch)
-    } else {
-        emptyList()
-    }
+    private val railSearchCode = if (isRail) normalizeLondonRouteSearch(shortName) else null
 
-    internal fun matchesRailSearch(query: String): Boolean = railSearchNames.any { it.startsWith(query) }
-
-    internal fun matchingRailSearchNames(query: String): List<String> =
-        railSearchNames.filter { it.startsWith(query) }
+    internal fun matchingRailSearchCode(query: String): String? =
+        railSearchCode?.takeIf { it.startsWith(query) }
 
     fun matchStopIdPattern(stopId: String): Boolean {
         return stopIdPattern != null && stopIdPattern.matches(stopId)

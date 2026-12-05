@@ -645,7 +645,10 @@ fun Route.getSpecialRouteAlerts(context: AppContext): Set<SpecialRouteAlerts> {
 fun FavouriteRouteStop.sameAs(stopId: String, co: Operator, index: Int, stop: Stop, route: Route): Boolean {
     if (this.co !== co) return false
     if (this.route.routeNumber != route.routeNumber) return false
-    if (this.route.bound[co] != route.bound[co]) return false
+    val railGroup = this.route.londonRailListKey(co)
+    if (railGroup != null) {
+        if (railGroup != route.londonRailListKey(co)) return false
+    } else if (this.route.bound[co] != route.bound[co]) return false
     if (this.favouriteStopMode == FavouriteStopMode.FIXED) {
         return if (this.index != index || this.stopId != stopId) {
             false

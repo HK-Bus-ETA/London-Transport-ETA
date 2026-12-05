@@ -71,6 +71,7 @@ import com.loohp.londontransporteta.common.objects.isCircular
 import com.loohp.londontransporteta.common.objects.isLondonTransport
 import com.loohp.londontransporteta.common.objects.isTrain
 import com.loohp.londontransporteta.common.objects.londonRailGroup
+import com.loohp.londontransporteta.common.objects.londonRailListKey
 import com.loohp.londontransporteta.common.objects.londonRailViaSuffix
 import com.loohp.londontransporteta.common.objects.normalizeLondonRouteSearch
 import com.loohp.londontransporteta.common.objects.resolvedDest
@@ -1010,23 +1011,27 @@ class Registry {
             val matches = if (londonQuery == null) {
                 routeMatcher(data.routeNumber)
             } else {
-                normalizeLondonRouteSearch(data.routeNumber).startsWith(londonQuery) ||
-                    data.co.any { it.matchesRailSearch(londonQuery) }
+                val operator = data.co.firstCo()
+                if (operator?.isRail == true) {
+                    operator.matchingRailSearchCode(londonQuery) != null
+                } else {
+                    normalizeLondonRouteSearch(data.routeNumber).startsWith(londonQuery)
+                }
             }
             if (matches && predicate.invoke(data)) {
                 val bound = data.bound
                 val co = bound.keys.firstCo()?: continue
                 if (!coPredicate.invoke(key, data, co)) continue
-                val londonRailGroup = data.londonRailGroup(co)
-                val routeGroupKey = londonRailGroup?.let { "${co.name},$it" } ?: data.routeGroupKey
+                val railListKey = data.londonRailListKey(co)
+                val routeGroupKey = railListKey ?: data.routeGroupKey
                 if (matchingRoutes.containsKey(routeGroupKey)) {
                     try {
                         val existingMatchingRoute = matchingRoutes[routeGroupKey]
                         val type = data.serviceType.toInt()
                         val matchingType = existingMatchingRoute!!.route!!.serviceType.toInt()
-                        val replaceRail = londonRailGroup != null &&
+                        val replaceRail = railListKey != null &&
                             data.stops[co].orEmpty().size > existingMatchingRoute.route!!.stops[co].orEmpty().size
-                        if (replaceRail || (londonRailGroup == null && type < matchingType)) {
+                        if (replaceRail || (railListKey == null && type < matchingType)) {
                             existingMatchingRoute.routeKey = key
                             existingMatchingRoute.route = data
                             existingMatchingRoute.co = co
@@ -1087,7 +1092,8 @@ class Registry {
                 val co = nearbyStopOriginal.co
                 if (!data.co.contains(nearbyStopOriginal.co)) continue
                 if (data.co.any { excludedRoutes[it]?.contains(data.routeNumber) == true }) continue
-                val routeGroupKey = data.routeGroupKey(co)
+                val railListKey = data.londonRailListKey(co)
+                val routeGroupKey = railListKey ?: data.routeGroupKey(co)
                 val allStops = allStopsCache.getOrPut(routeGroupKey) { getAllStops(data.routeNumber, data.idBound(co), co) }
                 val matchingRows = allStops.indexesOf { it.stopId == stopId }
                 val busPassRow = if (co === Operator.BUSES && matchingRows.size > 1) {
@@ -1101,6 +1107,17 @@ class Registry {
                     nearbyRoutes[routeGroupKey] = arrayOfNulls<RouteSearchResultEntry?>(2) to mutableListOf()
                 }
                 val (existingNearbyRoutes, routeSet) = nearbyRoutes[routeGroupKey]!!
+                if (railListKey != null) {
+                    val existing = existingNearbyRoutes[0]
+                    val existingDistance = existing?.stopInfo?.distance
+                    if (existingDistance == null || nearbyStop.distance < existingDistance ||
+                        (nearbyStop.distance == existingDistance &&
+                            data.stops[co].orEmpty().size > existing.route?.stops?.get(co).orEmpty().size)
+                    ) {
+                        existingNearbyRoutes[0] = RouteSearchResultEntry(key, data, co, nearbyStop, origin, isInterchangeSearch)
+                    }
+                    continue
+                }
                 routeSet!!.apply {
                     if (!contains(data)) {
                         add(data)
@@ -1162,7 +1179,7 @@ class Registry {
         val nightRouteByTimetable = buildMap {
             for ((ks, v) in nearbyRoutes.values) {
                 for (k in ks) {
-                    if (k != null) {
+                    if (k != null && k.route!!.londonRailListKey(k.co) == null) {
                         val routeNumber = k.route!!.routeNumber
                         getOrPut(k.routeKey) {
                             calculateServiceTimeCategory(routeNumber, k.co) { v!!.createTimetable(null) { null }.getServiceTimeCategory() }.night
@@ -1274,14 +1291,20 @@ class Registry {
         }
     }
 
-    fun getLondonRailEndpoints(route: Route, co: Operator): Pair<String, String>? {
-        if (route.londonRailGroup(co) == null) return null
-        val branches = getAllBranchRoutes(route.routeNumber, route.idBound(co), co)
+    fun getLondonRailEndpoints(route: Route, co: Operator, stopId: String? = null): Pair<String, String>? {
+        val group = route.londonRailListKey(co) ?: return null
+        val branches = cache("getLondonRailListBranches", DATA?.catalogueVersion, group) {
+            getAllBranchRoutes(route.routeNumber, route.idBound(co), co)
+        }
         if (branches.size < 2) return null
+        val paths = branches.map { it.stops[co].orEmpty() }
+        val serving = if (stopId == null) paths else paths.filter { stopId in it }
+        if (serving.isEmpty()) return null
+        val departures = serving.filter { stopId == null || it.indexOf(stopId) < it.lastIndex }.ifEmpty { serving }
         fun stopNames(ids: List<String>): String = ids.distinct()
             .mapNotNull { getStopById(it)?.name?.en }.distinct().joinToString(" / ")
-        val starts = branches.mapNotNull { it.stops[co]?.firstOrNull() }
-        val ends = branches.mapNotNull { it.stops[co]?.lastOrNull() }
+        val starts = departures.mapNotNull { it.firstOrNull() }
+        val ends = departures.mapNotNull { it.lastOrNull() }
         return stopNames(starts) to stopNames(ends)
     }
 
@@ -2242,7 +2265,7 @@ fun Collection<RouteSearchResultEntry>.getPossibleNextChar(input: String): Regis
     for (entry in this) {
         val routeNumber = entry.route?.routeNumber?: continue
         if (entry.co.isRail) {
-            for (key in entry.co.matchingRailSearchNames(londonQuery)) {
+            entry.co.matchingRailSearchCode(londonQuery)?.let { key ->
                 val next = key.getOrNull(londonQuery.length)
                 if (next == null) exactMatch = true else result.add(next.uppercaseChar())
             }

@@ -541,7 +541,7 @@ fun LazyItemScope.RouteRow(
     val railLine = co.takeIf { it.isRail }
     val rawColor = railLine?.let { Color(londonRailWatchColor(it.color)) } ?: co.getColor(routeNumber, Color.White)
     val railEndpoints = remember(route, instance) {
-        if (railLine != null && route.stopInfo == null) Registry.getInstance(instance).getLondonRailEndpoints(route.route!!, co) else null
+        if (railLine != null) Registry.getInstance(instance).getLondonRailEndpoints(route.route!!, co, route.stopInfo?.stopId) else null
     }
     val dest = railEndpoints?.second?.asFormattedText() ?: route.resolvedDestFormatted(false, instance)[Shared.language]
     val operatorName = remember(route, co) {

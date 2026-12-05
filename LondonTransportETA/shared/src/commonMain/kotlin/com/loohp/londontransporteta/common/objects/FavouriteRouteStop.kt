@@ -104,13 +104,25 @@ class FavouriteRouteStop(
 
 expect val FavouriteRouteStop.platformDisplayInfo: JsonObject?
 
-fun List<FavouriteRouteStop>.toRouteSearchResult(instance: AppContext, origin: Coordinates?): List<RouteSearchResultEntry> {
-    return asSequence()
-        .map { fav ->
-            val (index, stopId, stop, route) = fav.resolveStop(instance) { origin }
-            val favouriteStopMode = fav.favouriteStopMode
-            RouteSearchResultEntry(route.getRouteKey(instance)!!, route, fav.co, StopInfo(stopId, stop, 0.0, fav.co, index), null, false, favouriteStopMode)
-        }
-        .distinctBy { routeEntry -> routeEntry.uniqueKey }
-        .toList()
+private fun List<FavouriteRouteStop>.routeListGroups(instance: AppContext, origin: Coordinates?) =
+    map { favourite ->
+        val (index, stopId, stop, route) = favourite.resolveStop(instance) { origin }
+        val co = favourite.co
+        val mode = favourite.favouriteStopMode
+        val entry = RouteSearchResultEntry(route.getRouteKey(instance)!!, route, co, StopInfo(stopId, stop, 0.0, co, index), null, false, mode)
+        favourite to entry
+    }.groupBy { (favourite, entry) ->
+        val railKey = entry.route?.londonRailListKey(entry.co)
+        val stop = entry.stopInfo!!
+        if (railKey == null) entry.uniqueKey else "$railKey:${stop.stopId}:${stop.stopIndex}:${favourite.favouriteStopMode}"
+    }.values
+
+fun List<FavouriteRouteStop>.toRouteSearchResult(instance: AppContext, origin: Coordinates?): List<RouteSearchResultEntry> =
+    routeListGroups(instance, origin).map { it.first().second }
+
+fun List<FavouriteRouteStop>.moveRouteListEntry(instance: AppContext, origin: Coordinates?, from: Int, to: Int): List<FavouriteRouteStop> {
+    val groups = routeListGroups(instance, origin).toMutableList()
+    if (from !in groups.indices || to !in groups.indices || from == to) return this
+    groups.add(to, groups.removeAt(from))
+    return groups.flatMap { group -> group.map { it.first } }
 }

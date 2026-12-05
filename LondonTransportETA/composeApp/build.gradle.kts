@@ -202,8 +202,8 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.1.5"
+        versionCode = 17
+        versionName = "0.1.6"
     }
     packaging {
         resources {
@@ -242,7 +242,7 @@ compose.desktop {
             modules("java.net.http")
 
             packageName = "London Transport ETA"
-            packageVersion = "0.1.5"
+            packageVersion = "0.1.6"
             vendor = "London Transport ETA"
 
             macOS {

@@ -47,17 +47,14 @@ import com.loohp.londontransporteta.common.objects.RouteListType
 import com.loohp.londontransporteta.common.objects.RouteSearchResultEntry
 import com.loohp.londontransporteta.common.objects.RouteSortPreference
 import com.loohp.londontransporteta.common.objects.StopIndexedRouteSearchResultEntry
-import com.loohp.londontransporteta.common.objects.StopInfo
 import com.loohp.londontransporteta.common.objects.TemporaryPinItem
 import com.loohp.londontransporteta.common.objects.Theme
 import com.loohp.londontransporteta.common.objects.asLocalizedText
 import com.loohp.londontransporteta.common.objects.getDisplayRouteNumber
-import com.loohp.londontransporteta.common.objects.getRouteKey
 import com.loohp.londontransporteta.common.objects.isInterested
 import com.loohp.londontransporteta.common.objects.isTrain
 import com.loohp.londontransporteta.common.objects.putExtra
-import com.loohp.londontransporteta.common.objects.resolveStop
-import com.loohp.londontransporteta.common.objects.uniqueKey
+import com.loohp.londontransporteta.common.objects.toRouteSearchResult
 import com.loohp.londontransporteta.common.objects.url
 import com.loohp.londontransporteta.common.utils.BoldStyle
 import com.loohp.londontransporteta.common.utils.FormattedText
@@ -250,16 +247,8 @@ object Shared {
 
     val shouldShowFavListRouteView: Boolean get() = favoriteRouteStops.value.flatMap { it.favouriteRouteStops }.count() > 2
 
-    fun sortedForListRouteView(instance: AppContext, origin: Coordinates?): List<RouteSearchResultEntry> {
-        return favoriteRouteStops.value.asSequence().flatMap { it.favouriteRouteStops }
-            .map { fav ->
-                val (index, stopId, stop, route) = fav.resolveStop(instance) { origin }
-                val favouriteStopMode = fav.favouriteStopMode
-                RouteSearchResultEntry(route.getRouteKey(instance)!!, route, fav.co, StopInfo(stopId, stop, 0.0, fav.co, index), null, false, favouriteStopMode)
-            }
-            .distinctBy { routeEntry -> routeEntry.uniqueKey }
-            .toList()
-    }
+    fun sortedForListRouteView(instance: AppContext, origin: Coordinates?): List<RouteSearchResultEntry> =
+        favoriteRouteStops.value.flatMap { it.favouriteRouteStops }.toRouteSearchResult(instance, origin)
 
     fun updateFavoriteRouteStops(mutation: (MutableStateFlow<List<FavouriteRouteGroup>>) -> Unit) {
         favouriteRouteStopLock.withLock {

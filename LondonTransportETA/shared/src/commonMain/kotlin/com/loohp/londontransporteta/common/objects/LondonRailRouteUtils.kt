@@ -37,6 +37,9 @@ fun Route.londonRailGroup(operator: Operator): String? {
     return "$direction:$anchor"
 }
 
+internal fun Route.londonRailListKey(operator: Operator): String? =
+    londonRailGroup(operator)?.let { "$routeNumber,${operator.name},$it" }
+
 /** Choose a branch that serves the station when opening a stop from a merged rail list. */
 fun Route.londonRailBranchAtStop(operator: Operator, stop: Registry.StopData): Route {
     if (londonRailGroup(operator) == null || this in stop.branchIds) return this
