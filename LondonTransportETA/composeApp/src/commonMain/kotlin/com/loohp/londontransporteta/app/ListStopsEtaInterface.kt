@@ -81,6 +81,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -289,6 +290,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -644,8 +646,16 @@ fun RouteBranchBar(
 ) {
     var selectedBranch by selectedBranchState
     val now by currentMinuteState.collectAsStateMultiplatform()
-    val branchStatus by remember { derivedStateOf { routeBranches.currentBranchStatus(now, instance) } }
     if (!co.isTrain && routeBranches.isNotEmpty() && type.showBranches) {
+        val journeyTimes by produceState(emptyMap<Route, LondonJourneyTimes.JourneyTimes>(), instance, routeBranches) {
+            value = emptyMap()
+            value = routeBranches.map { route ->
+                async { LondonJourneyTimes.getBus(route, instance)?.let { route to it } }
+            }.awaitAll().filterNotNull().toMap()
+        }
+        val branchStatus by remember(instance, routeBranches) {
+            derivedStateOf { routeBranches.currentBranchStatus(now, instance, journeyTimes) }
+        }
         var dropdownExpanded by remember { mutableStateOf(false) }
         val dropdownIconDegree by animateFloatAsState(
             targetValue = if (dropdownExpanded) 180F else 0F,

@@ -486,7 +486,8 @@ actual fun MapRouteInterface(
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    busMarkers: List<BusMapMarker>
 ) {
     KCEFWebContainer {
         val scope = rememberCoroutineScope()
@@ -508,6 +509,12 @@ actual fun MapRouteInterface(
         LaunchedEffect (script, webViewState.loadingState) {
             if (webViewState.loadingState == LoadingState.Finished) {
                 webViewNavigator.evaluateJavaScript(script)
+            }
+        }
+        LaunchedEffect(busMarkers, webViewState.loadingState) {
+            if (webViewState.loadingState == LoadingState.Finished) {
+                val payload = kotlinx.serialization.json.Json.encodeToString(busMarkersJson(busMarkers))
+                webViewNavigator.evaluateJavaScript("($UPDATE_LEAFLET_BUS_MARKERS)(map, $payload);")
             }
         }
         LaunchedEffect (pathColors, webViewState.loadingState) {

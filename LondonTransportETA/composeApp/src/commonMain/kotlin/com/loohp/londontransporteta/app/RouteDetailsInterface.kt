@@ -915,7 +915,9 @@ fun MapStopsInterface(
                             stops = allStops.asImmutableList(),
                             selectedStopState = selectedStopState,
                             useSizeToggle = screenSize.isNarrow,
-                            sizeToggleState = mapExpandedState
+                            sizeToggleState = mapExpandedState,
+                            mapVisible = mapPageVisible,
+                            routeDirection = branch.idBound(co)
                         )
                         if (screenSize.isNarrow) {
                             PlatformFilledTonalIconToggleButton(

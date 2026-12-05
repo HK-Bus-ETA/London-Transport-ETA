@@ -68,7 +68,8 @@ actual fun MapRouteInterface(
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    busMarkers: List<BusMapMarker>
 ) {
     val shouldHide by ScreenState.hasInterruptElement.collectAsStateMultiplatform()
 
@@ -133,8 +134,14 @@ actual fun MapRouteInterface(
         val location = sections[selectedSection].stops[selectedStop - 1].stop.location
         webMap.mapFlyTo(location.lat, location.lng)
     }
-    DisposableEffect (Unit) {
-        onDispose { webMap.remove() }
+    LaunchedEffect(webMap, busMarkers) {
+        if (webMap.valid) updateLeafletBusMarkers(webMap.map, busMarkersJson(busMarkers))
+    }
+    DisposableEffect(webMap) {
+        onDispose {
+            if (webMap.valid) updateLeafletBusMarkers(webMap.map, "[]")
+            webMap.remove()
+        }
     }
     LaunchedEffect (shouldHide) {
         if (shouldHide) {
@@ -245,6 +252,9 @@ inline fun WebMapContainer(webMap: WebMap) {
 
 actual val isMapOverlayAlwaysOnTop: Boolean = true
 
+@JsFun(UPDATE_LEAFLET_BUS_MARKERS)
+private external fun updateLeafletBusMarkers(map: JsAny, busMarkers: String)
+
 @Stable
 external class WebMap(
     darkMode: Boolean,
@@ -252,6 +262,7 @@ external class WebMap(
     sizeToggleCallback: (Boolean) -> Unit
 ): JsAny {
     val valid: Boolean
+    val map: JsAny
     fun getMapElementId(): String
     fun setUseSizeToggleContainer(useSizeToggle: Boolean, sizeToggleIsLarge: Boolean)
     fun reloadTiles(darkMode: Boolean, backgroundColor: Int)

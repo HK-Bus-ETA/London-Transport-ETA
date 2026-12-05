@@ -33,6 +33,7 @@ import com.loohp.londontransporteta.common.objects.joinLocalizedText
 import com.loohp.londontransporteta.common.objects.resolveSpecialRemark
 import com.loohp.londontransporteta.common.objects.trim
 import com.loohp.londontransporteta.common.shared.Registry
+import com.loohp.londontransporteta.common.shared.LondonJourneyTimes
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDateTime
@@ -655,20 +656,53 @@ enum class RouteBranchStatus(
 }
 
 fun List<Route>.currentBranchStatus(time: LocalDateTime, context: AppContext, resolveSpecialRemark: Boolean = true): Map<Route, RouteBranchStatus> {
+    return currentBranchStatus(time, context, emptyMap(), resolveSpecialRemark)
+}
+
+fun List<Route>.currentBranchStatus(
+    time: LocalDateTime,
+    context: AppContext,
+    journeyTimes: Map<Route, LondonJourneyTimes.JourneyTimes>,
+    resolveSpecialRemark: Boolean = true
+): Map<Route, RouteBranchStatus> {
     val resolveRemark: (Route) -> LocalizedText? = if (resolveSpecialRemark) ({ it.resolveSpecialRemark(context).takeIf { r -> r.isNotBlank() } }) else ({ null })
-    return currentBranchStatus(time, resolveRemark)
+    return currentBranchStatus(time, journeyTimes, resolveRemark)
 }
 
 fun List<Route>.currentBranchStatus(time: LocalDateTime, resolveSpecialRemark: (Route) -> LocalizedText?): Map<Route, RouteBranchStatus> {
+    return currentBranchStatus(time, emptyMap(), resolveSpecialRemark)
+}
+
+private fun List<Route>.currentBranchStatus(
+    time: LocalDateTime,
+    journeyTimes: Map<Route, LondonJourneyTimes.JourneyTimes>,
+    resolveSpecialRemark: (Route) -> LocalizedText?
+): Map<Route, RouteBranchStatus> {
     if (isEmpty()) return emptyMap()
     if (Operator.BUSES in first().co) {
         return associateWith { route ->
             val departures = route.firstStopTimetable?.minutesFrom(time)
                 ?: return@associateWith RouteBranchStatus.NO_TIMETABLE
             val next = departures.filter { it >= 0 }.minOrNull()
+            if (next != null && next <= 10) return@associateWith RouteBranchStatus.ACTIVE
+
+            val last = departures.filter { it < 0 }.maxOrNull()
+            val journey = journeyTimes[route]
+            val stillOnRoute = if (last != null && journey != null) {
+                val departureHour = (time.hour * 60 + time.minute + last).mod(1440) / 60
+                val duration = journey.between(0, journey.stopIds.lastIndex, departureHour).interval
+                duration != null && -last * 60 < duration
+            } else false
+
             when {
-                next != null && next <= 10 -> RouteBranchStatus.ACTIVE
-                next != null && next <= 60 -> RouteBranchStatus.SOON_BEGIN
+                next != null && next <= 60 -> when {
+                    !stillOnRoute -> RouteBranchStatus.SOON_BEGIN
+                    // iBus supplies exact departures, so use a gap longer than an hour
+                    // to distinguish a service break from a normal gap between buses.
+                    last != null && next - last > 60 -> RouteBranchStatus.HOUR_GAP
+                    else -> RouteBranchStatus.ACTIVE
+                }
+                stillOnRoute -> RouteBranchStatus.LAST_LEFT_TERMINUS
                 else -> RouteBranchStatus.INACTIVE
             }
         }

@@ -102,6 +102,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -182,6 +183,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -471,6 +473,7 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
     var pan by rememberSaveable(stateSaver = mapPanSaver) { mutableStateOf(Offset.Zero) }
     var station by remember { mutableStateOf<RailMapStation?>(null) }
     var startingStationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastSelectedLine by rememberSaveable { mutableStateOf<String?>(null) }
     val fareStopIds = remember(instance) {
         Registry.getInstance(instance).getRouteList().values.flatMapTo(mutableSetOf()) { route ->
             val operator = route.co.firstOrNull()
@@ -873,6 +876,8 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
             railFareCache = railFareCache,
             liveFailed = liveFailed,
             appActive = appActive,
+            lastSelectedLine = lastSelectedLine,
+            onLineSelected = { lastSelectedLine = it },
             setStarting = { startingStationId = it },
             openStatus = { line, outsideHours ->
                 showStation = false
@@ -985,6 +990,8 @@ private fun RailMapStationSheet(
     railFareCache: RailFareCache,
     liveFailed: Boolean,
     appActive: Boolean,
+    lastSelectedLine: String?,
+    onLineSelected: (String) -> Unit,
     setStarting: (String) -> Unit,
     openStatus: (String, Boolean) -> Unit,
     dismiss: () -> Unit
@@ -1000,7 +1007,19 @@ private fun RailMapStationSheet(
         }.groupBy { it.co }.entries.sortedBy { it.key.ordinal }
     }
     val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en } ?: "Station"
-    val pager = rememberPagerState { groups.size.coerceAtLeast(1) }
+    val lines = remember(groups) { groups.map { it.key.name } }
+    val pager = key(station, lines) {
+        rememberPagerState(initialPage = lines.indexOfFirst { it == lastSelectedLine }.coerceAtLeast(0)) {
+            lines.size.coerceAtLeast(1)
+        }
+    }
+    val rememberLine by rememberUpdatedState(onLineSelected)
+    LaunchedEffect(pager) {
+        // An automatic first-tab fallback should leave the user's last choice intact.
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            lines.getOrNull(page)?.let(rememberLine)
+        }
+    }
     val scope = rememberCoroutineScope()
     val selected = groups.getOrNull(pager.currentPage)?.key
     val stopId = station.ids.firstOrNull(stops::containsKey)
@@ -1068,7 +1087,10 @@ private fun RailMapStationSheet(
                             PlatformTab(
                                 selected = index == pager.currentPage,
                                 modifier = if (scrollable) Modifier.widthIn(min = tabWidth) else Modifier,
-                                onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                                onClick = {
+                                    onLineSelected(line.name)
+                                    scope.launch { pager.animateScrollToPage(index) }
+                                },
                                 text = {
                                     PlatformText(
                                         text = line.displayName,

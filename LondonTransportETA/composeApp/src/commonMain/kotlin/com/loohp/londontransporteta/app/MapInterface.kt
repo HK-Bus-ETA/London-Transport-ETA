@@ -23,6 +23,7 @@ package com.loohp.londontransporteta.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import com.loohp.londontransporteta.common.appcontext.AppActiveContext
@@ -57,19 +58,24 @@ fun MapRouteInterface(
     stops: ImmutableList<Registry.StopData>,
     selectedStopState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    mapVisible: Boolean,
+    routeDirection: String
 ) {
     val sections = remember(waypoints, stops) {
         persistentListOf(MapRouteSection(waypoints, stops))
     }
     val selectedSectionState = remember { mutableIntStateOf(0) }
+    val routeNumber = waypoints.routeNumber.takeIf { mapVisible && waypoints.co == Operator.BUSES }
+    val busMarkers = key(routeNumber) { rememberBusPositionMarkers(routeNumber, routeDirection) }
     MapRouteInterface(
         instance = instance,
         sections = sections,
         selectedStopState = selectedStopState,
         selectedSectionState = selectedSectionState,
         useSizeToggle = useSizeToggle,
-        sizeToggleState = sizeToggleState
+        sizeToggleState = sizeToggleState,
+        busMarkers = busMarkers
     )
 }
 
@@ -80,7 +86,8 @@ expect fun MapRouteInterface(
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    busMarkers: List<BusMapMarker>
 )
 
 @Composable

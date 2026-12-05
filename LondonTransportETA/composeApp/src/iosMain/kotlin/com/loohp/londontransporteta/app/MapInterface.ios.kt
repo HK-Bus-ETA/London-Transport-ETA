@@ -86,6 +86,7 @@ import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.useContents
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,6 +94,7 @@ import opensavvy.pedestal.weak.ExperimentalWeakApi
 import opensavvy.pedestal.weak.WeakMap
 import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRectMake
 import platform.CoreLocation.CLLocationCoordinate2D
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.CoreLocation.CLLocationDistance
@@ -106,6 +108,7 @@ import platform.MapKit.MKOverlayProtocol
 import platform.MapKit.MKOverlayRenderer
 import platform.MapKit.MKPolygon
 import platform.MapKit.MKPolygonRenderer
+import platform.MapKit.MKPointAnnotation
 import platform.MapKit.MKPolyline
 import platform.MapKit.MKPolylineRenderer
 import platform.MapKit.addOverlays
@@ -118,6 +121,7 @@ import platform.Foundation.create
 import platform.UIKit.NSFontAttributeName
 import platform.UIKit.NSStrikethroughStyleAttributeName
 import platform.UIKit.NSTextAlignmentCenter
+import platform.UIKit.UIColor
 import platform.UIKit.UIFont
 import platform.UIKit.UIImage
 import platform.UIKit.UILabel
@@ -139,7 +143,8 @@ actual fun MapRouteInterface(
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    busMarkers: List<BusMapMarker>
 ) {
     var selectedSection by selectedSectionState
     var selectedStop by selectedStopState
@@ -158,6 +163,23 @@ actual fun MapRouteInterface(
         selectedStop = indexMap[sectionIndex][stopIndex] + 1
     } }
     val map = remember { MKMapView() }
+    val busAnnotations = remember(map) { mutableMapOf<String, BusPositionAnnotation>() }
+    LaunchedEffect(map, busMarkers) {
+        val visibleIds = busMarkers.mapTo(mutableSetOf()) { it.id }
+        for (id in busAnnotations.keys.toList()) {
+            if (id !in visibleIds) busAnnotations.remove(id)?.let { map.removeAnnotation(it) }
+        }
+        coroutineScope {
+            for (bus in busMarkers) {
+                val annotation = busAnnotations.getOrPut(bus.id) {
+                    BusPositionAnnotation(bus).also { map.addAnnotation(it) }
+                }
+                annotation.bus = bus
+                (map.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.update(bus)
+                launch { animateBusMarker(annotation.location, bus.location, annotation::move) }
+            }
+        }
+    }
     val lock = remember { Lock() }
     LaunchedEffect(map, darkMode) {
         map.overrideUserInterfaceStyle = if (darkMode) UIUserInterfaceStyleDark else UIUserInterfaceStyleLight
@@ -421,6 +443,54 @@ inline fun Offset.asAppleMapOffset(image: UIImage): CValue<CGPoint> {
 }
 
 @OptIn(ExperimentalForeignApi::class)
+private class BusPositionAnnotation(var bus: BusMapMarker) : MKPointAnnotation() {
+    var location: Coordinates = bus.location
+        private set
+
+    init {
+        setTitle(bus.registration)
+        setCoordinate(location.toAppleCoordinates())
+    }
+
+    fun move(position: Coordinates) {
+        location = position
+        setCoordinate(position.toAppleCoordinates())
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private class BusPositionAnnotationView(annotation: BusPositionAnnotation) : MKAnnotationView(annotation, "BusPosition") {
+    private val badge = UILabel(frame = CGRectMake(0.0, 0.0, 32.0, 32.0))
+    private val details = UILabel()
+
+    init {
+        setFrame(CGRectMake(0.0, 0.0, 32.0, 32.0))
+        layer.zPosition = 4.0
+        canShowCallout = true
+        badge.layer.cornerRadius = 16.0
+        badge.layer.borderColor = UIColor.whiteColor.CGColor
+        badge.layer.borderWidth = 2.0
+        badge.clipsToBounds = true
+        badge.textColor = UIColor.whiteColor
+        badge.textAlignment = NSTextAlignmentCenter
+        addSubview(badge)
+        details.font = UIFont.systemFontOfSize(12.0)
+        details.numberOfLines = 0
+        details.preferredMaxLayoutWidth = 240.0
+        detailCalloutAccessoryView = details
+        update(annotation.bus)
+    }
+
+    fun update(bus: BusMapMarker) {
+        (annotation as? BusPositionAnnotation)?.setTitle(bus.registration)
+        badge.text = bus.routeNumber
+        badge.font = UIFont.boldSystemFontOfSize(if (bus.routeNumber.length > 3) 9.0 else 12.0)
+        badge.backgroundColor = Color(if (bus.stale) STALE_BUS_MARKER_COLOR else LIVE_BUS_MARKER_COLOR).toUIColor()
+        details.text = bus.popupText
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
 class MapDelegate(
     private val iconName: List<String>,
     private val color: MutableList<Color>,
@@ -450,6 +520,7 @@ class MapDelegate(
     }
 
     override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
+        if (viewForAnnotation is BusPositionAnnotation) return BusPositionAnnotationView(viewForAnnotation)
         if (viewForAnnotation is MapAnnotation) {
             val identifier = "StopMarker"
             val sectionIndex = viewForAnnotation.sectionIndex()

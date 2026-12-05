@@ -23,6 +23,8 @@ package com.loohp.londontransporteta.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Typeface
 import android.text.SpannableString
@@ -160,13 +162,14 @@ actual fun MapRouteInterface(
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
     useSizeToggle: Boolean,
-    sizeToggleState: MutableState<Boolean>
+    sizeToggleState: MutableState<Boolean>,
+    busMarkers: List<BusMapMarker>
 ) {
     val hasGooglePlayServices = rememberGooglePlayServicesAvailable(instance)
     if (hasGooglePlayServices) {
-        GoogleMapRouteInterface(instance, sections, selectedStopState, selectedSectionState)
+        GoogleMapRouteInterface(instance, sections, selectedStopState, selectedSectionState, busMarkers)
     } else {
-        DefaultMapRouteInterface(instance, sections, selectedStopState, selectedSectionState)
+        DefaultMapRouteInterface(instance, sections, selectedStopState, selectedSectionState, busMarkers)
     }
 }
 
@@ -177,6 +180,7 @@ fun GoogleMapRouteInterface(
     sections: ImmutableList<MapRouteSection>,
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
+    busMarkers: List<BusMapMarker>
 ) {
     val selectedStop by selectedStopState
     val selectedSection by selectedSectionState
@@ -271,7 +275,7 @@ fun GoogleMapRouteInterface(
         ) {
             @OptIn(MapsComposeExperimentalApi::class)
             MapEffect(Unit) { map ->
-                map.setInfoWindowAdapter(ClosedStopInfoWindowAdapter(instance.context))
+                map.setInfoWindowAdapter(RouteMapInfoWindowAdapter(instance.context))
                 nativeMap = map
             }
             for ((index, section) in sections.withIndex()) {
@@ -297,6 +301,60 @@ fun GoogleMapRouteInterface(
                     shouldShowStopIndex = shouldShowStopIndex[index]
                 )
             }
+            GoogleBusPositionMarkers(busMarkers, density)
+        }
+    }
+}
+
+@Composable
+@GoogleMapComposable
+private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float) {
+    val routeNumber = buses.firstOrNull()?.routeNumber ?: return
+    val icons = remember(routeNumber, density) {
+        val size = (32 * density).roundToInt().coerceAtLeast(16)
+        listOf(LIVE_BUS_MARKER_COLOR, STALE_BUS_MARKER_COLOR).map { color ->
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val center = size / 2F
+            paint.color = android.graphics.Color.WHITE
+            canvas.drawCircle(center, center, center, paint)
+            paint.color = color.toInt()
+            canvas.drawCircle(center, center, center * 0.875F, paint)
+            paint.color = android.graphics.Color.WHITE
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = size * minOf(0.40F, 1.1F / routeNumber.length.coerceAtLeast(1))
+            canvas.drawText(routeNumber, center, center - (paint.ascent() + paint.descent()) / 2F, paint)
+            BitmapDescriptorFactory.fromBitmap(bitmap)
+        }
+    }
+    for (bus in buses) {
+        key(bus.id) {
+            val state = remember { MarkerState(bus.location.toGoogleLatLng()) }
+            var selectedMarker by remember { mutableStateOf<NativeMarker?>(null) }
+            LaunchedEffect(bus.location) {
+                val current = state.position
+                animateBusMarker(Coordinates(current.latitude, current.longitude), bus.location) {
+                    state.position = it.toGoogleLatLng()
+                }
+            }
+            LaunchedEffect(bus.popupText, bus.registration) {
+                selectedMarker?.takeIf { it.isInfoWindowShown }?.showInfoWindow()
+            }
+            Marker(
+                state = state,
+                icon = icons[if (bus.stale) 1 else 0],
+                anchor = Offset(0.5F, 0.5F),
+                title = bus.registration,
+                snippet = bus.popupText,
+                tag = BusPositionCallout,
+                zIndex = 4F,
+                onClick = { marker ->
+                    selectedMarker = marker
+                    false
+                }
+            )
         }
     }
 }
@@ -354,22 +412,25 @@ fun StopMarkers(
 }
 
 
+private object BusPositionCallout
+
 private data class ClosedStopCallout(val nameStart: Int, val nameEnd: Int)
 
 // Google Maps draws info windows to a bitmap. Android views can be measured and drawn
 // synchronously here, including on Compose versions affected by Maps Compose issue #913.
-private class ClosedStopInfoWindowAdapter(private val context: Context) : NativeGoogleMap.InfoWindowAdapter {
+private class RouteMapInfoWindowAdapter(private val context: Context) : NativeGoogleMap.InfoWindowAdapter {
     override fun getInfoWindow(marker: NativeMarker): View? = null
 
     override fun getInfoContents(marker: NativeMarker): View? {
-        val callout = marker.tag as? ClosedStopCallout ?: return null
+        val callout = marker.tag as? ClosedStopCallout
+        if (callout == null && marker.tag != BusPositionCallout) return null
         val title = marker.title ?: return null
         val maxWidthPx = (250 * context.resources.displayMetrics.density).roundToInt()
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
             addView(TextView(context).apply {
-                text = strike(title, callout.nameStart, callout.nameEnd)
+                text = callout?.let { strike(title, it.nameStart, it.nameEnd) } ?: title
                 textSize = 14F
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(0xFF202124.toInt())
@@ -378,7 +439,7 @@ private class ClosedStopInfoWindowAdapter(private val context: Context) : Native
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             marker.snippet?.takeIf { it.isNotEmpty() }?.let { remark ->
                 addView(TextView(context).apply {
-                    text = strike(remark, 0, remark.length)
+                    text = if (callout == null) remark else strike(remark, 0, remark.length)
                     textSize = 12F
                     setTextColor(0xFF5F6368.toInt())
                     gravity = Gravity.START
@@ -811,6 +872,7 @@ fun DefaultMapRouteInterface(
     sections: ImmutableList<MapRouteSection>,
     selectedStopState: MutableIntState,
     selectedSectionState: MutableIntState,
+    busMarkers: List<BusMapMarker>
 ) {
     val windowSize = LocalWindowInfo.current.containerSize
     var isInWindow by remember { mutableStateOf(false) }
@@ -837,6 +899,12 @@ fun DefaultMapRouteInterface(
             LaunchedEffect (script, webViewState.loadingState) {
                 if (webViewState.loadingState == LoadingState.Finished) {
                     webViewNavigator.evaluateJavaScript(script)
+                }
+            }
+            LaunchedEffect(busMarkers, webViewState.loadingState) {
+                if (webViewState.loadingState == LoadingState.Finished) {
+                    val payload = kotlinx.serialization.json.Json.encodeToString(busMarkersJson(busMarkers))
+                    webViewNavigator.evaluateJavaScript("($UPDATE_LEAFLET_BUS_MARKERS)(map, $payload);")
                 }
             }
             LaunchedEffect (pathColors, webViewState.loadingState) {

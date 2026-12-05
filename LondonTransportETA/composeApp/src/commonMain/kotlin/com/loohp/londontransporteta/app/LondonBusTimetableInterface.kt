@@ -344,10 +344,9 @@ private fun DepartureRow(row: ScheduledRow, highlighted: Int?, labelColor: Color
         when (row) {
             is ScheduledRow.ClockTimes -> {
                 val hour = (row.start / 60 % 24).toString().padStart(2, '0')
-                val nextDay = if (row.start >= 1440) " next day" else ""
                 PlatformText(
                     modifier = Modifier.weight(0.36F),
-                    text = "$hour$nextDay",
+                    text = hour,
                     fontSize = 16.sp,
                     color = labelColor
                 )
@@ -365,13 +364,12 @@ private fun DepartureRow(row: ScheduledRow, highlighted: Int?, labelColor: Color
                 val frequency = row.frequency
                 val weight = FontWeight.Bold.takeIf { row.start == highlighted }
                 val end = frequency.end
-                val nextDay = if (end >= 1440) " next day" else ""
                 val minimum = frequency.minimumMinutes
                 val maximum = frequency.maximumMinutes
                 val minuteRange = if (minimum == maximum) "$minimum ${minuteUnit(minimum.toLong())}" else "$minimum–$maximum mins"
                 PlatformText(
                     modifier = Modifier.weight(0.36F),
-                    text = "${formatBusTime(row.start)}–${formatBusTime(end)}$nextDay",
+                    text = "${formatBusTime(row.start)}–${formatBusTime(end)}",
                     fontSize = 16.sp,
                     fontWeight = weight
                 )
