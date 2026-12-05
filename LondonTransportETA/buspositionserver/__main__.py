@@ -73,10 +73,18 @@ def parse_positions(payload):
         plate = normalize_registration(journey.findtext("{*}RegistrationNumber") or vehicle)
         existing = by_route.setdefault(route, {})
         if vehicle not in existing or existing[vehicle]["recordedAt"] < timestamp:
+            bearing = None
+            try:
+                degrees = float(journey.findtext("{*}Bearing") or location.findtext("{*}Bearing", ""))
+                if 0 <= degrees <= 360:
+                    bearing = degrees % 360
+            except ValueError:
+                pass
             existing[vehicle] = {
                 "id": vehicle,
                 "registration": plate if REGISTRATION.fullmatch(plate) else None,
                 "direction": DIRECTIONS.get(journey.findtext("{*}DirectionRef", "").strip().lower()),
+                "bearing": bearing,
                 "lat": lat,
                 "lng": lng,
                 "recordedAt": timestamp,

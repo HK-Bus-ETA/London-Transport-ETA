@@ -25,6 +25,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Point
 import android.graphics.Typeface
 import android.text.SpannableString
@@ -74,6 +75,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.scale
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -301,31 +303,57 @@ fun GoogleMapRouteInterface(
                     shouldShowStopIndex = shouldShowStopIndex[index]
                 )
             }
-            GoogleBusPositionMarkers(busMarkers, density)
+            val cameraBearing by remember(cameraPositionState) {
+                derivedStateOf { cameraPositionState.position.bearing }
+            }
+            GoogleBusPositionMarkers(busMarkers, density, cameraBearing)
         }
     }
 }
 
 @Composable
 @GoogleMapComposable
-private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float) {
+private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float, cameraBearing: Float) {
     val routeNumber = buses.firstOrNull()?.routeNumber ?: return
-    val icons = remember(routeNumber, density) {
-        val size = (32 * density).roundToInt().coerceAtLeast(16)
-        listOf(LIVE_BUS_MARKER_COLOR, STALE_BUS_MARKER_COLOR).map { color ->
+    val icons = remember(routeNumber, density) { mutableMapOf<Pair<Boolean, Int?>, BitmapDescriptor>() }
+    fun icon(stale: Boolean, bearing: Double?): BitmapDescriptor {
+        // Reuse bitmaps as the map turns. The arrow rotates, while the badge stays upright.
+        val heading = bearing?.let { (((it - cameraBearing) / 5).roundToInt() + 72) % 72 * 5 }
+        return icons.getOrPut(stale to heading) {
+            val size = (48 * density).roundToInt().coerceAtLeast(24)
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
+            canvas.scale(size / 48F, size / 48F)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val center = size / 2F
+            val color = (if (stale) STALE_BUS_MARKER_COLOR else LIVE_BUS_MARKER_COLOR).toInt()
+            if (heading != null) {
+                val tip = Path().apply {
+                    moveTo(24F, 1.5F)
+                    lineTo(29F, 8.5F)
+                    lineTo(19F, 8.5F)
+                    close()
+                }
+                canvas.save()
+                canvas.rotate(heading.toFloat(), 24F, 24F)
+                paint.color = color
+                canvas.drawPath(tip, paint)
+                paint.color = android.graphics.Color.WHITE
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.4F
+                paint.strokeJoin = Paint.Join.ROUND
+                canvas.drawPath(tip, paint)
+                paint.style = Paint.Style.FILL
+                canvas.restore()
+            }
             paint.color = android.graphics.Color.WHITE
-            canvas.drawCircle(center, center, center, paint)
-            paint.color = color.toInt()
-            canvas.drawCircle(center, center, center * 0.875F, paint)
+            canvas.drawCircle(24F, 24F, 16F, paint)
+            paint.color = color
+            canvas.drawCircle(24F, 24F, 14F, paint)
             paint.color = android.graphics.Color.WHITE
             paint.typeface = Typeface.DEFAULT_BOLD
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = size * minOf(0.40F, 1.1F / routeNumber.length.coerceAtLeast(1))
-            canvas.drawText(routeNumber, center, center - (paint.ascent() + paint.descent()) / 2F, paint)
+            paint.textSize = 32F * minOf(0.40F, 1.1F / routeNumber.length.coerceAtLeast(1))
+            canvas.drawText(routeNumber, 24F, 24F - (paint.ascent() + paint.descent()) / 2F, paint)
             BitmapDescriptorFactory.fromBitmap(bitmap)
         }
     }
@@ -333,6 +361,10 @@ private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float) 
         key(bus.id) {
             val state = remember { MarkerState(bus.location.toGoogleLatLng()) }
             var selectedMarker by remember { mutableStateOf<NativeMarker?>(null) }
+            var displayedBearing by remember { mutableStateOf(bus.bearing) }
+            LaunchedEffect(bus.bearing) {
+                animateBusBearing(displayedBearing, bus.bearing) { displayedBearing = it }
+            }
             LaunchedEffect(bus.location) {
                 val current = state.position
                 animateBusMarker(Coordinates(current.latitude, current.longitude), bus.location) {
@@ -344,7 +376,7 @@ private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float) 
             }
             Marker(
                 state = state,
-                icon = icons[if (bus.stale) 1 else 0],
+                icon = icon(bus.stale, displayedBearing),
                 anchor = Offset(0.5F, 0.5F),
                 title = bus.registration,
                 snippet = bus.popupText,

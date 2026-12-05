@@ -92,6 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import opensavvy.pedestal.weak.ExperimentalWeakApi
 import opensavvy.pedestal.weak.WeakMap
+import platform.CoreGraphics.CGAffineTransformMakeRotation
 import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
@@ -121,6 +122,7 @@ import platform.Foundation.create
 import platform.UIKit.NSFontAttributeName
 import platform.UIKit.NSStrikethroughStyleAttributeName
 import platform.UIKit.NSTextAlignmentCenter
+import platform.UIKit.UIBezierPath
 import platform.UIKit.UIColor
 import platform.UIKit.UIFont
 import platform.UIKit.UIImage
@@ -128,7 +130,11 @@ import platform.UIKit.UILabel
 import platform.UIKit.UIUserInterfaceStyle.UIUserInterfaceStyleDark
 import platform.UIKit.UIUserInterfaceStyle.UIUserInterfaceStyleLight
 import platform.UIKit.UIView
+import platform.QuartzCore.CAShapeLayer
+import platform.QuartzCore.CATransaction
+import platform.QuartzCore.kCALineJoinRound
 import platform.darwin.NSObject
+import kotlin.math.PI
 import kotlin.math.absoluteValue
 import kotlin.math.cos
 import kotlin.math.log2
@@ -175,8 +181,14 @@ actual fun MapRouteInterface(
                     BusPositionAnnotation(bus).also { map.addAnnotation(it) }
                 }
                 annotation.bus = bus
-                (map.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.update(bus)
+                (map.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.update(bus, map.camera.heading)
                 launch { animateBusMarker(annotation.location, bus.location, annotation::move) }
+                launch {
+                    animateBusBearing(annotation.displayedBearing, bus.bearing) { bearing ->
+                        annotation.displayedBearing = bearing
+                        (map.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.updateHeading(map.camera.heading)
+                    }
+                }
             }
         }
     }
@@ -444,6 +456,7 @@ inline fun Offset.asAppleMapOffset(image: UIImage): CValue<CGPoint> {
 
 @OptIn(ExperimentalForeignApi::class)
 private class BusPositionAnnotation(var bus: BusMapMarker) : MKPointAnnotation() {
+    var displayedBearing = bus.bearing
     var location: Coordinates = bus.location
         private set
 
@@ -459,13 +472,26 @@ private class BusPositionAnnotation(var bus: BusMapMarker) : MKPointAnnotation()
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private class BusPositionAnnotationView(annotation: BusPositionAnnotation) : MKAnnotationView(annotation, "BusPosition") {
-    private val badge = UILabel(frame = CGRectMake(0.0, 0.0, 32.0, 32.0))
+private class BusPositionAnnotationView(annotation: BusPositionAnnotation, cameraHeading: Double) : MKAnnotationView(annotation, "BusPosition") {
+    private val badge = UILabel(frame = CGRectMake(8.0, 8.0, 32.0, 32.0))
+    private val arrow = CAShapeLayer().apply {
+        frame = CGRectMake(0.0, 0.0, 48.0, 48.0)
+        path = UIBezierPath().apply {
+            moveToPoint(CGPointMake(24.0, 1.5))
+            addLineToPoint(CGPointMake(29.0, 8.5))
+            addLineToPoint(CGPointMake(19.0, 8.5))
+            closePath()
+        }.CGPath
+        strokeColor = UIColor.whiteColor.CGColor
+        lineWidth = 1.4
+        lineJoin = kCALineJoinRound
+    }
     private val details = UILabel()
 
     init {
-        setFrame(CGRectMake(0.0, 0.0, 32.0, 32.0))
+        setFrame(CGRectMake(0.0, 0.0, 48.0, 48.0))
         layer.zPosition = 4.0
+        layer.addSublayer(arrow)
         canShowCallout = true
         badge.layer.cornerRadius = 16.0
         badge.layer.borderColor = UIColor.whiteColor.CGColor
@@ -478,15 +504,29 @@ private class BusPositionAnnotationView(annotation: BusPositionAnnotation) : MKA
         details.numberOfLines = 0
         details.preferredMaxLayoutWidth = 240.0
         detailCalloutAccessoryView = details
-        update(annotation.bus)
+        update(annotation.bus, cameraHeading)
     }
 
-    fun update(bus: BusMapMarker) {
+    fun update(bus: BusMapMarker, cameraHeading: Double) {
         (annotation as? BusPositionAnnotation)?.setTitle(bus.registration)
         badge.text = bus.routeNumber
         badge.font = UIFont.boldSystemFontOfSize(if (bus.routeNumber.length > 3) 9.0 else 12.0)
-        badge.backgroundColor = Color(if (bus.stale) STALE_BUS_MARKER_COLOR else LIVE_BUS_MARKER_COLOR).toUIColor()
+        val color = Color(if (bus.stale) STALE_BUS_MARKER_COLOR else LIVE_BUS_MARKER_COLOR).toUIColor()
+        badge.backgroundColor = color
+        arrow.fillColor = color.CGColor
+        updateHeading(cameraHeading)
         details.text = bus.popupText
+    }
+
+    fun updateHeading(cameraHeading: Double) {
+        val bearing = (annotation as? BusPositionAnnotation)?.displayedBearing
+        arrow.hidden = bearing == null
+        if (bearing != null) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            arrow.setAffineTransform(CGAffineTransformMakeRotation((bearing - cameraHeading) * PI / 180))
+            CATransaction.commit()
+        }
     }
 }
 
@@ -520,7 +560,7 @@ class MapDelegate(
     }
 
     override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
-        if (viewForAnnotation is BusPositionAnnotation) return BusPositionAnnotationView(viewForAnnotation)
+        if (viewForAnnotation is BusPositionAnnotation) return BusPositionAnnotationView(viewForAnnotation, mapView.camera.heading)
         if (viewForAnnotation is MapAnnotation) {
             val identifier = "StopMarker"
             val sectionIndex = viewForAnnotation.sectionIndex()
@@ -542,6 +582,17 @@ class MapDelegate(
             return annotationView
         }
         return null
+    }
+
+    private var lastCameraHeading: Double? = null
+
+    override fun mapViewDidChangeVisibleRegion(mapView: MKMapView) {
+        val heading = mapView.camera.heading
+        if (heading == lastCameraHeading) return
+        lastCameraHeading = heading
+        for (annotation in mapView.annotations.filterIsInstance<BusPositionAnnotation>()) {
+            (mapView.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.updateHeading(heading)
+        }
     }
 
     override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {

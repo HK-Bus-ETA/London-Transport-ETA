@@ -10,7 +10,7 @@ python3 . --bind 127.0.0.1 --port 8765
 
 Supply the key with `--api-key 'YOUR_BODS_API_KEY'`, through the `BODS_API_KEY` environment variable, or from a file. The server checks them in that order. Use `--key-file` to override the default file at `~/.config/londontransporteta/bods-api-key`. For a deployed service, use the environment variable or a key file to keep the key out of process arguments.
 
-Configure your HTTPS reverse proxy for `live.londontransporteta.co.uk` to forward `/bus-positions/` to the service at `127.0.0.1:8765`. The server starts polling BODS at startup and waits 15 seconds after each fetch before polling again. All clients share the latest successful TfL snapshot. Reports include the iBus direction as `inbound` or `outbound`. The service omits reports without a known direction or older than 15 minutes.
+Configure your HTTPS reverse proxy for `live.londontransporteta.co.uk` to forward `/bus-positions/` to the service at `127.0.0.1:8765`. The server starts polling BODS at startup and waits 15 seconds after each fetch before polling again. All clients share the latest successful TfL snapshot. Reports include the iBus direction as `inbound` or `outbound` and the compass bearing in degrees clockwise from north when available. The service omits reports without a known direction or older than 15 minutes.
 
 ```sh
 curl --fail http://127.0.0.1:8765/bus-positions/47

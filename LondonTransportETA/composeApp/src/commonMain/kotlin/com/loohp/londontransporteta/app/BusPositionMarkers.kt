@@ -42,6 +42,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private const val PRODUCTION_BUS_POSITIONS_URL = "https://live.londontransporteta.co.uk"
+private const val BUS_MARKER_ANIMATION_MS = 480
 private const val BUS_POSITION_FRESH_SECONDS = 120
 private const val BUS_POSITION_MAX_AGE_SECONDS = 15 * 60
 internal const val LIVE_BUS_MARKER_COLOR = 0xFFAD1424
@@ -56,7 +57,8 @@ internal data class BusPosition(
     val lng: Double,
     val recordedAt: Long,
     val model: String? = null,
-    val powertrain: String? = null
+    val powertrain: String? = null,
+    val bearing: Double? = null
 ) {
     val location: Coordinates get() = Coordinates(lat, lng)
 }
@@ -73,7 +75,8 @@ data class BusMapMarker(
     val lng: Double,
     val ageLabel: String,
     val stale: Boolean,
-    val details: List<String> = emptyList()
+    val details: List<String> = emptyList(),
+    val bearing: Double? = null
 ) {
     val location: Coordinates get() = Coordinates(lat, lng)
     val popupText: String get() = (details + ageLabel).joinToString("\n")
@@ -122,7 +125,8 @@ internal fun rememberBusPositionMarkers(routeNumber: String?, direction: String)
                 details = listOfNotNull(
                     bus.model?.takeIf { it.isNotBlank() },
                     bus.powertrain?.takeIf { it.isNotBlank() }
-                )
+                ),
+                bearing = bus.bearing?.takeIf { it >= 0.0 && it < 360.0 }
             )
         }
     }
@@ -134,11 +138,23 @@ internal suspend fun animateBusMarker(start: Coordinates, target: Coordinates, m
         move(target)
         return
     }
-    animate(0F, 1F, animationSpec = tween(480)) { progress, _ ->
+    animate(0F, 1F, animationSpec = tween(BUS_MARKER_ANIMATION_MS)) { progress, _ ->
         move(Coordinates(
             start.lat + (target.lat - start.lat) * progress,
             start.lng + (target.lng - start.lng) * progress
         ))
+    }
+}
+
+internal suspend fun animateBusBearing(start: Double?, target: Double?, rotate: (Double?) -> Unit) {
+    if (start == target) return
+    if (start == null || target == null) {
+        rotate(target)
+        return
+    }
+    val turn = (target - start + 540.0) % 360.0 - 180.0
+    animate(0F, 1F, animationSpec = tween(BUS_MARKER_ANIMATION_MS)) { progress, _ ->
+        rotate((start + turn * progress + 360.0) % 360.0)
     }
 }
 
@@ -154,6 +170,7 @@ internal const val UPDATE_LEAFLET_BUS_MARKERS = """
     for (const [id, entry] of markers) {
         if (!visible.has(id)) {
             cancelAnimationFrame(entry.frame);
+            cancelAnimationFrame(entry.headingFrame);
             entry.marker.remove();
             markers.delete(id);
         }
@@ -170,28 +187,73 @@ internal const val UPDATE_LEAFLET_BUS_MARKERS = """
         }
         return content;
     }
+    function updateHeading(entry, bearing) {
+        if (entry.bearing === bearing) return;
+        entry.bearing = bearing;
+        cancelAnimationFrame(entry.headingFrame);
+        entry.headingFrame = 0;
+        const start = entry.displayedBearing;
+        function rotate(degrees) {
+            entry.displayedBearing = degrees;
+            if (entry.arrow) entry.arrow.style.transform = 'rotate(' + degrees + 'deg)';
+        }
+        if (reduceMotion || start === null || bearing === null) {
+            rotate(bearing);
+            return;
+        }
+        const turn = (bearing - start + 540) % 360 - 180;
+        const started = performance.now();
+        function frame(now) {
+            const t = Math.min(1, (now - started) / 480);
+            const progress = t * t * (3 - 2 * t);
+            rotate((start + turn * progress + 360) % 360);
+            entry.headingFrame = t < 1 ? requestAnimationFrame(frame) : 0;
+        }
+        entry.headingFrame = requestAnimationFrame(frame);
+    }
     for (const bus of buses) {
         const target = L.latLng(bus.lat, bus.lng);
         let entry = markers.get(bus.id);
         const color = bus.stale ? '#62666e' : '#ad1424';
-        if (!entry || entry.color !== color || entry.routeNumber !== bus.routeNumber) {
+        const bearing = Number.isFinite(bus.bearing) ? bus.bearing : null;
+        if (!entry || entry.color !== color || entry.routeNumber !== bus.routeNumber || Boolean(entry.arrow) !== (bearing !== null)) {
             const badge = document.createElement('div');
             badge.textContent = bus.routeNumber;
-            badge.style.cssText = 'box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;' +
+            badge.style.cssText = 'position:relative;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;' +
                 'border:2px solid white;border-radius:50%;color:white;box-shadow:0 1px 3px #0007;' +
                 'font:bold ' + (bus.routeNumber.length > 3 ? '9' : '12') + 'px sans-serif;background:' + color;
+            let arrow = null;
+            if (bearing !== null) {
+                const ns = 'http://www.w3.org/2000/svg';
+                arrow = document.createElementNS(ns, 'svg');
+                arrow.setAttribute('width', '48');
+                arrow.setAttribute('height', '48');
+                arrow.setAttribute('aria-hidden', 'true');
+                arrow.style.cssText = 'position:absolute;left:-10px;top:-10px;pointer-events:none;' +
+                    'transform:rotate(' + (entry?.displayedBearing ?? bearing) + 'deg)';
+                const tip = document.createElementNS(ns, 'path');
+                tip.setAttribute('d', 'M24 1.5 L29 8.5 L19 8.5 Z');
+                tip.setAttribute('fill', color);
+                tip.setAttribute('stroke', 'white');
+                tip.setAttribute('stroke-width', '1.4');
+                tip.setAttribute('stroke-linejoin', 'round');
+                arrow.append(tip);
+                badge.append(arrow);
+            }
             const icon = L.divIcon({className: '', html: badge, iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -13]});
             if (!entry) {
                 const marker = L.marker(target, {icon, zIndexOffset: 1000, alt: 'Bus ' + bus.routeNumber}).addTo(map);
                 marker.bindPopup(popup(bus));
-                entry = {marker, target, frame: 0};
+                entry = {marker, target, frame: 0, headingFrame: 0, bearing, displayedBearing: bearing};
                 markers.set(bus.id, entry);
             } else {
                 entry.marker.setIcon(icon);
             }
             entry.color = color;
             entry.routeNumber = bus.routeNumber;
+            entry.arrow = arrow;
         }
+        updateHeading(entry, bearing);
         const popupKey = JSON.stringify([bus.registration, bus.details, bus.ageLabel]);
         if (entry.popupKey !== popupKey) {
             entry.marker.setPopupContent(popup(bus));
