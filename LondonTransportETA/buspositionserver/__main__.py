@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import re
 import threading
-from time import monotonic, time
+from time import time
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
@@ -23,7 +23,6 @@ else:
 
 BODS_URL = "https://data.bus-data.dft.gov.uk/api/v1/datafeed/"
 POLL_SECONDS = 15
-IDLE_SECONDS = 45
 MAX_POSITION_AGE_SECONDS = 15 * 60
 # TfL iBus identifies the outward journey as 1 and the return journey as 2.
 DIRECTIONS = {"1": "outbound", "2": "inbound", "outbound": "outbound", "inbound": "inbound"}
@@ -89,15 +88,12 @@ class Positions:
     def __init__(self, key):
         self.key = key
         self.routes = None
-        self.last_request = float("-inf")
         self.condition = threading.Condition()
         self.stopping = threading.Event()
 
     def get_route(self, route):
         with self.condition:
-            self.last_request = monotonic()
-            self.condition.notify_all()
-            self.condition.wait_for(lambda: self.routes is not None, timeout=6)
+            self.condition.wait_for(lambda: self.routes is not None or self.stopping.is_set(), timeout=6)
             if self.routes is None:
                 return None
             vehicles = self.routes.get(route, [])
@@ -115,13 +111,7 @@ class Positions:
             BODS_URL + "?" + urlencode({"operatorRef": "TFLO", "api_key": self.key}),
             headers={"User-Agent": "LondonTransportETA vehicle positions"},
         )
-        while True:
-            with self.condition:
-                self.condition.wait_for(
-                    lambda: self.stopping.is_set() or monotonic() - self.last_request < IDLE_SECONDS
-                )
-                if self.stopping.is_set():
-                    return
+        while not self.stopping.is_set():
             try:
                 with opener.open(request, timeout=20) as response:
                     payload = response.read(MAX_FEED_BYTES + 1)
