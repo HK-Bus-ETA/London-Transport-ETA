@@ -341,7 +341,7 @@ class Registry {
         Shared.receiveAlerts = PREFERENCES!!.receiveAlerts
         Shared.historyEnabled = PREFERENCES!!.historyEnabled
         Shared.showRouteMap = PREFERENCES!!.showRouteMap
-        Shared.downloadSplash = false
+        Shared.downloadSplash = PREFERENCES!!.downloadSplash
         Shared.lastNearbyLocation = PREFERENCES!!.lastNearbyLocation
         Shared.disableNavBarQuickActions = PREFERENCES!!.disableNavBarQuickActions
         Shared.useExperimentalData = PREFERENCES!!.useExperimentalData
@@ -674,7 +674,7 @@ class Registry {
         Shared.viewFavTab = PREFERENCES!!.viewFavTab
         Shared.theme = PREFERENCES!!.theme
         Shared.color = PREFERENCES!!.color
-        Shared.downloadSplash = false
+        Shared.downloadSplash = PREFERENCES!!.downloadSplash
         Shared.lastNearbyLocation = PREFERENCES!!.lastNearbyLocation
         Shared.disableMarquee = PREFERENCES!!.disableMarquee
         Shared.disableBoldDest = PREFERENCES!!.disableBoldDest
@@ -855,6 +855,15 @@ class Registry {
                         context.writeTextFile(LONDON_DATA_FILE_NAME, Json, LondonCatalogue.serializer()) { LondonCatalogue.from(updated) }
                     }
                     updatePercentageState.value = 1F
+                }
+                if (!readOnlyMode && (firstLoad || updated != null)) {
+                    try {
+                        Splash.reloadEntries(DATA?.splashEntries, context)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()

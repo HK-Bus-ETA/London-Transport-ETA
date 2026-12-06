@@ -121,7 +121,7 @@ class Preferences(
                 receiveAlerts = false,
                 historyEnabled = true,
                 showRouteMap = true,
-                downloadSplash = false,
+                downloadSplash = true,
                 lastNearbyLocation = null,
                 disableNavBarQuickActions = false,
                 useExperimentalData = false,

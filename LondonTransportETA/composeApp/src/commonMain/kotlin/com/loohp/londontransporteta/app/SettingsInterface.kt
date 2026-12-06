@@ -86,6 +86,7 @@ import com.loohp.londontransporteta.compose.Download
 import com.loohp.londontransporteta.compose.FormatBold
 import com.loohp.londontransporteta.compose.LightMode
 import com.loohp.londontransporteta.compose.Map
+import com.loohp.londontransporteta.compose.PhotoLibrary
 import com.loohp.londontransporteta.compose.Palette
 import com.loohp.londontransporteta.compose.PlatformAlertDialog
 import com.loohp.londontransporteta.compose.PlatformIcon
@@ -268,6 +269,20 @@ fun SettingsInterface(instance: AppActiveContext) {
                     "Showing Route Map".asAnnotatedString()
                 } else {
                     "Hidden Route Map".asAnnotatedString()
+                }
+            )
+            var downloadSplash by remember { mutableStateOf(Shared.downloadSplash) }
+            SettingsRow(
+                onClick = {
+                    Registry.getInstance(instance).setDownloadSplash(!Shared.downloadSplash, instance)
+                    downloadSplash = Shared.downloadSplash
+                },
+                icon = PlatformIcons.Outlined.PhotoLibrary,
+                text = "Splash Screen".asAnnotatedString(),
+                subText = if (downloadSplash) {
+                    "Show London Photos".asAnnotatedString()
+                } else {
+                    "Simple Version".asAnnotatedString()
                 }
             )
             var disableNavBarQuickActions by remember { mutableStateOf(Shared.disableNavBarQuickActions) }

@@ -26,7 +26,7 @@ import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
 import com.loohp.londontransporteta.common.utils.decodeFromStringReadChannel
 import com.loohp.londontransporteta.common.utils.forList
 import com.loohp.londontransporteta.common.utils.getRawResponse
-import com.loohp.londontransporteta.common.utils.isNotNullAndNotEmpty
+import io.ktor.http.encodeURLPathPart
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.serialization.json.Json
 
@@ -41,26 +41,30 @@ object Splash {
     }
 
     suspend fun reloadEntries(splashEntries: List<SplashEntry>?, context: AppContext) {
-        if (splashEntries.isNotNullAndNotEmpty()) {
-            val removedEntries = this.splashEntries - splashEntries.toSet()
-            removedEntries.forEach { context.deleteFile(it.imageName) }
-            this.splashEntries = splashEntries
-            context.writeTextFile("splash.json", Json, SplashEntry.serializer().forList()) { splashEntries }
-        }
+        if (splashEntries == null) return
+        load(context)
+        if (this.splashEntries == splashEntries) return
+
+        val imageNames = splashEntries.mapTo(mutableSetOf()) { it.imageName }
+        this.splashEntries.filterNot { it.imageName in imageNames }.forEach { context.deleteFile(it.imageName) }
+        context.writeTextFile("splash.json", Json, SplashEntry.serializer().forList()) { splashEntries }
+        this.splashEntries = splashEntries
     }
 
     suspend fun downloadMissingImages(context: AppContext) {
+        load(context)
         val files = context.listFiles()
         splashEntries.forEach {
-            if (!files.contains(it.imageName)) {
-                getRawResponse("${Shared.SPLASH_DOMAIN}/${it.imageName}")?.apply {
-                    context.writeRawFile(it.imageName) { this }
+            if (Shared.downloadSplash && !files.contains(it.imageName)) {
+                getRawResponse("${Shared.SPLASH_DOMAIN}/${it.imageName.encodeURLPathPart()}")?.apply {
+                    if (Shared.downloadSplash) context.writeRawFile(it.imageName) { this }
                 }
             }
         }
     }
 
     suspend fun clearDownloadedImages(context: AppContext) {
+        load(context)
         val files = context.listFiles()
         splashEntries.forEach {
             if (files.contains(it.imageName)) {

@@ -27,6 +27,7 @@ import com.loohp.londontransporteta.common.objects.FirstStopTimetable
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.RailStationInfo
 import com.loohp.londontransporteta.common.objects.Route
+import com.loohp.londontransporteta.common.objects.SplashEntry
 import com.loohp.londontransporteta.common.objects.Stop
 import com.loohp.londontransporteta.common.objects.withoutLondonRailStationSuffix
 import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
@@ -42,7 +43,8 @@ internal data class LondonCatalogue(
     val catalogueVersion: String? = null,
     val updatedTime: Long? = null,
     val railStationInfo: Map<String, RailStationInfo> = emptyMap(),
-    val holidays: List<LocalDate> = emptyList()
+    val holidays: List<LocalDate> = emptyList(),
+    val splashEntries: List<SplashEntry>? = null
 ) {
 
     fun toDataContainer(): DataContainer {
@@ -75,6 +77,7 @@ internal data class LondonCatalogue(
         return DataContainer(
             dataSheet = DataSheet(holidays = holidays, routeList = routeList, stopList = stopList),
             catalogueVersion = catalogueVersion,
+            splashEntries = splashEntries,
             updatedTime = updatedTime ?: currentTimeMillis(),
             railStationInfo = railStationInfo
         )
@@ -126,7 +129,8 @@ internal data class LondonCatalogue(
                 catalogueVersion = data.catalogueVersion,
                 updatedTime = data.updatedTime,
                 railStationInfo = data.railStationInfo,
-                holidays = data.dataSheet.holidays
+                holidays = data.dataSheet.holidays,
+                splashEntries = data.splashEntries
             )
         }
 

@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -194,7 +195,6 @@ fun Loading(instance: AppActiveContext, skipSplash: Boolean, onSplashScreenDone:
         ) {
             if (!skipSplash) {
                 SplashScreen(instance, onSplashScreenDone)
-                LoadingUpdatingElements(instance)
             }
         }
     }
@@ -208,7 +208,7 @@ fun SplashScreen(instance: AppActiveContext, onSplashScreenDone: () -> Unit) {
 
     LaunchedEffect (Unit) {
         CoroutineScope(Dispatchers.IO).launch {
-            Splash.getRandomSplashEntry(instance)?.let {
+            if (Shared.downloadSplash) Splash.getRandomSplashEntry(instance)?.let {
                 val data = it to it.readImage(instance).toByteArray().toImageBitmap()
                 withContext(Dispatchers.Main) {
                     splashData = data
@@ -257,7 +257,7 @@ fun SplashScreen(instance: AppActiveContext, onSplashScreenDone: () -> Unit) {
                 Image(
                     modifier = Modifier.fillMaxSize(),
                     bitmap = image,
-                    contentDescription = splashEntry.description.toString(),
+                    contentDescription = splashEntry.description.en,
                     alignment = Alignment.Center,
                     contentScale = ContentScale.Crop
                 )
@@ -302,11 +302,12 @@ fun SplashScreen(instance: AppActiveContext, onSplashScreenDone: () -> Unit) {
                 )
             }
         }
+        LoadingUpdatingElements(instance, splashData?.first?.credit)
     }
 }
 
 @Composable
-fun LoadingUpdatingElements(instance: AppActiveContext) {
+private fun LoadingUpdatingElements(instance: AppActiveContext, photoCredit: String?) {
     val state by remember { Registry.getInstance(instance).state }.collectAsStateMultiplatform()
     var wasUpdating by remember { mutableStateOf(state == Registry.State.UPDATING) }
     val updating by remember { derivedStateOf { wasUpdating || state == Registry.State.UPDATING } }
@@ -318,14 +319,14 @@ fun LoadingUpdatingElements(instance: AppActiveContext) {
     }
 
     if (updating) {
-        UpdatingElements(instance)
+        UpdatingElements(instance, photoCredit)
     } else {
-        LoadingElements(instance)
+        LoadingElements(instance, photoCredit)
     }
 }
 
 @Composable
-fun UpdatingElements(instance: AppActiveContext) {
+private fun UpdatingElements(instance: AppActiveContext, photoCredit: String?) {
     val currentProgress by remember { Registry.getInstanceNoUpdateCheck(instance).updatePercentageState }.collectAsStateMultiplatform()
     val progressAnimation by animateFloatAsState(
         targetValue = currentProgress,
@@ -344,6 +345,7 @@ fun UpdatingElements(instance: AppActiveContext) {
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        SplashPhotoCredit(photoCredit, Modifier.align(Alignment.End))
         PlatformText(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
@@ -364,7 +366,7 @@ fun UpdatingElements(instance: AppActiveContext) {
 }
 
 @Composable
-fun LoadingElements(instance: AppActiveContext) {
+private fun LoadingElements(instance: AppActiveContext, photoCredit: String?) {
     val currentState by remember { Registry.getInstanceNoUpdateCheck(instance).state }.collectAsStateMultiplatform()
     val checkingUpdate by remember { derivedStateOf { currentState == Registry.State.UPDATE_CHECKING } }
 
@@ -382,6 +384,7 @@ fun LoadingElements(instance: AppActiveContext) {
         if (checkingUpdate) {
             SkipUpdateCheckButton(instance)
         }
+        SplashPhotoCredit(photoCredit, Modifier.align(Alignment.End))
         if (currentState != Registry.State.READY && currentState != Registry.State.ERROR) {
             PlatformText(
                 modifier = Modifier.fillMaxWidth(),
@@ -393,6 +396,21 @@ fun LoadingElements(instance: AppActiveContext) {
             )
         }
     }
+}
+
+@Composable
+private fun SplashPhotoCredit(credit: String?, modifier: Modifier = Modifier) {
+    if (credit.isNullOrBlank()) return
+
+    PlatformText(
+        text = credit,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.7F), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        color = Color.White,
+        fontSize = 12.sp,
+        textAlign = TextAlign.End
+    )
 }
 
 @Composable

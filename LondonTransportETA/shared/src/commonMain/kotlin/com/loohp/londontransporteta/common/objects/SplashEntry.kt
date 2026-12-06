@@ -21,7 +21,6 @@ package com.loohp.londontransporteta.common.objects
 
 import com.loohp.londontransporteta.common.utils.FormattedText
 import com.loohp.londontransporteta.common.utils.Immutable
-import com.loohp.londontransporteta.common.utils.SmallSize
 import com.loohp.londontransporteta.common.utils.buildFormattedString
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -36,13 +35,12 @@ import kotlinx.serialization.encoding.Encoder
 data class SplashEntry(
     val imageName: String,
     val description: LocalizedText,
-    val orientation: Orientation = Orientation.ANY
+    val orientation: Orientation = Orientation.ANY,
+    val credit: String? = null
 ) {
     val displayText: FormattedText by lazy {
         buildFormattedString {
             append(description.en)
-            appendLineBreak()
-            append(description.en, SmallSize)
         }
     }
 

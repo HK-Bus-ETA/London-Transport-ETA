@@ -90,7 +90,7 @@ expect val BASE_URL: String
 @Immutable
 object Shared {
 
-    const val SPLASH_DOMAIN = "https://splash.hkbuseta.com"
+    const val SPLASH_DOMAIN = "https://splash.londontransporteta.co.uk"
 
     const val ETA_UPDATE_INTERVAL: Int = 15000
     const val ETA_FRESHNESS: Int = 60000
@@ -238,7 +238,7 @@ object Shared {
     var disableMarquee = false
     var historyEnabled = true
     var showRouteMap = true
-    var downloadSplash = false
+    var downloadSplash = true
     var lastNearbyLocation: RadiusCenterPosition? = null
     var disableNavBarQuickActions = false
     var useExperimentalData = false
