@@ -240,6 +240,7 @@ suspend fun handleInput(instance: AppActiveContext, state: MutableState<RouteKey
         if (result.isNotEmpty()) {
             val intent = AppIntent(instance, AppScreen.LIST_ROUTES)
             intent.putExtra("showCircularOrigin", true)
+            if (input == '!') intent.putExtra("replacementBusesLast", true)
             intent.putExtra("result", result.map { it.strip(); it.serialize() }.toJsonArray().toString())
             if (input == '<') {
                 intent.putExtra("recentSort", RecentSortMode.FORCED.ordinal)

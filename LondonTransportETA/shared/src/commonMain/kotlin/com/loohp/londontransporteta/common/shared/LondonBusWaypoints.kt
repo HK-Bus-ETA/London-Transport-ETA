@@ -48,10 +48,10 @@ internal object LondonBusWaypoints {
     private const val STOP_TOLERANCE_KM = 0.15
     private const val TRIM_TOLERANCE_KM = 0.035
     private val cache = ConcurrentMutableMap<Pair<String, String>, List<List<Coordinates>>>()
-    private const val RAIL_CACHE_SECONDS = 5 * 60L
-    private val railCache = ConcurrentMutableMap<String, CachedRailSegments>()
+    private const val HOSTED_CACHE_SECONDS = 5 * 60L
+    private val hostedPathsCache = ConcurrentMutableMap<String, CachedPaths>()
 
-    private data class CachedRailSegments(val loadedAt: Long, val paths: List<List<Coordinates>?>)
+    private data class CachedPaths(val loadedAt: Long, val paths: List<List<Coordinates>?>)
     data class RailGeometry(val paths: List<List<Coordinates>>, val usesOpenStreetMap: Boolean)
 
     suspend fun getRailSegments(
@@ -63,13 +63,26 @@ internal object LondonBusWaypoints {
         if (baseUrl == null || !pattern.matches(Regex("[0-9a-f]{12}")) || stops.size < 2) return null
         val file = "${line.lowercase().encodeURLPathPart()}/$pattern.json"
         val base = baseUrl.trimEnd('/')
-        val osm = fetchRailPaths("$base/rail-waypoints-osm/$file", stops.lastIndex)
+        val osm = fetchHostedPaths("$base/rail-waypoints-osm/$file", stops.lastIndex)
         val official = if (osm?.all { it != null } == true) null else {
-            fetchRailPaths("$base/rail-waypoints/$file", stops.lastIndex)
+            fetchHostedPaths("$base/rail-waypoints/$file", stops.lastIndex)
         }
         val segments = List(stops.lastIndex) { osm?.get(it) ?: official?.get(it) }
         if (segments.all { it == null }) return null
 
+        return RailGeometry(connectHostedSegments(stops, segments), osm?.any { it != null } == true)
+    }
+
+    suspend fun getReplacementBusPaths(baseUrl: String?, routeKey: String, stops: List<Coordinates>): List<List<Coordinates>>? {
+        if (baseUrl == null || stops.size < 2) return null
+        val base = baseUrl.trimEnd('/')
+        val file = routeKey.encodeURLPathPart()
+        val segments = fetchHostedPaths("$base/replacement-bus-waypoints/$file.json", stops.lastIndex)
+            ?.takeIf { paths -> paths.any { it != null } } ?: return null
+        return connectHostedSegments(stops, segments)
+    }
+
+    private fun connectHostedSegments(stops: List<Coordinates>, segments: List<List<Coordinates>?>): List<List<Coordinates>> {
         val anchors = stops.toMutableList()
         segments.forEachIndexed { index, path ->
             if (path != null) {
@@ -77,23 +90,22 @@ internal object LondonBusWaypoints {
                 anchors[index + 1] = path.last()
             }
         }
-        val paths = buildList<List<Coordinates>> {
+        return buildList {
             segments.forEachIndexed { index, segment ->
                 val path = segment ?: listOf(anchors[index], anchors[index + 1])
                 val previousEnd = lastOrNull()?.last()
                 add(if (previousEnd != null && previousEnd != path.first()) listOf(previousEnd) + path else path)
             }
         }
-        return RailGeometry(paths, osm?.any { it != null } == true)
     }
 
-    private suspend fun fetchRailPaths(url: String, count: Int): List<List<Coordinates>?>? {
-        railCache[url]?.takeIf { currentEpochSeconds - it.loadedAt in 0L until RAIL_CACHE_SECONDS }
+    private suspend fun fetchHostedPaths(url: String, count: Int): List<List<Coordinates>?>? {
+        hostedPathsCache[url]?.takeIf { currentEpochSeconds - it.loadedAt in 0L until HOSTED_CACHE_SECONDS }
             ?.let { return it.paths.takeIf { paths -> paths.size == count } }
         val data = fetchJson<JsonArray>(url, 4_000)?.takeIf { it.size == count } ?: return null
         val paths = data.map { (it as? JsonArray)?.let(::parseCoordinates) }
-        if (railCache.size >= CACHE_LIMIT) railCache.clear()
-        railCache[url] = CachedRailSegments(currentEpochSeconds, paths)
+        if (hostedPathsCache.size >= CACHE_LIMIT) hostedPathsCache.clear()
+        hostedPathsCache[url] = CachedPaths(currentEpochSeconds, paths)
         return paths
     }
 

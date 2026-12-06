@@ -42,6 +42,7 @@ import io.ktor.utils.io.charsets.Charsets
 import kotlinx.io.Sink
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -58,7 +59,10 @@ class Route(
     val dest: LocalizedText,
     val orig: LocalizedText,
     val stops: Map<Operator, List<String>>,
-    val firstStopTimetable: FirstStopTimetable? = null
+    val firstStopTimetable: FirstStopTimetable? = null,
+    // The full schedule is stored by LondonCatalogue. Widget route snapshots stay small.
+    @Transient val replacementTimetable: Map<String, List<List<Int>>> = emptyMap(),
+    @Transient val replacementLiveLine: String? = null
 ) : JSONSerializable, IOSerializable {
 
     companion object {

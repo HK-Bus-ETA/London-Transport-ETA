@@ -421,7 +421,10 @@ fun HeaderElement(
             lineHeight = 17F.scaledSize(instance).sp.clamp(max = 20F.scaledSize(instance).dp),
             color = { color.adjustBrightness(if (ambientMode) 0.7F else 1F) },
             maxLines = 1,
-            text = if (co.isRail) co.displayName else "${co.getDisplayName(routeNumber, Shared.language)} ${co.getDisplayRouteNumber(routeNumber)}"
+            text = when (co) {
+                Operator.BUSES, Operator.RAIL_REPLACEMENT_BUS -> "Bus $routeNumber"
+                else -> if (co.isRail) co.displayName else "${co.getDisplayName(routeNumber, Shared.language)} ${co.getDisplayRouteNumber(routeNumber)}"
+            }
         )
         AutoResizeText(
             modifier = Modifier

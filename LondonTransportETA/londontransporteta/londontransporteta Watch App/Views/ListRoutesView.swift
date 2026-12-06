@@ -46,9 +46,12 @@ struct ListRoutesView: AppScreenView {
     @State var secondLineHeights: [StopIndexedRouteSearchResultEntry: CGFloat]
     
     private let appContext: AppActiveContextWatchOS
+    private let replacementBusesLast: Bool
     
     init(appContext: AppActiveContextWatchOS, data: [String: Any], storage: KotlinMutableDictionary<NSString, AnyObject>) {
         self.appContext = appContext
+        let replacementBusesLast = data["replacementBusesLast"] as? Bool ?? false
+        self.replacementBusesLast = replacementBusesLast
         let rawResult = data["result"]! as! [Any]
         var casedResult: [StopIndexedRouteSearchResultEntry]
         if rawResult.isEmpty {
@@ -114,7 +117,7 @@ struct ListRoutesView: AppScreenView {
         self.routeGroupedByDirections = routeGroupedByDirections
         self.filterDirections = nil
         self.activeSortMode = activeSortMode
-        let sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(casedResult, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: false, proximitySortOrigin: proximitySortOrigin)
+        let sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(casedResult, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: false, proximitySortOrigin: proximitySortOrigin, replacementBusesLast: replacementBusesLast)
         self.sortedByMode = sortedByMode
         self.sortedResults = sortedByMode[activeSortMode.routeSortMode]!
         self.secondLineHeights = [:]
@@ -238,7 +241,7 @@ struct ListRoutesView: AppScreenView {
                     return []
                 }
             }()
-            sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(filteredRoutes, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin)
+            sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(filteredRoutes, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin, replacementBusesLast: replacementBusesLast)
             withAnimation() {
                 sortedResults = sortedByMode[activeSortMode.routeSortMode]!
             }
@@ -253,7 +256,7 @@ struct ListRoutesView: AppScreenView {
                     return []
                 }
             }()
-            sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(filteredRoutes, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin)
+            sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(filteredRoutes, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin, replacementBusesLast: replacementBusesLast)
             let preferred = Shared().routeSortModePreference[listType]
             if preferred == nil || activeSortMode != preferred {
                 registry(appContext).setRouteSortModePreference(context: appContext, listType: listType, sortPreference: activeSortMode)
@@ -272,7 +275,7 @@ struct ListRoutesView: AppScreenView {
             }
         }
         .onChange(of: lastLookupRoutes.state) { _ in
-            let sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(result, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin)
+            let sortedByMode = StopIndexedRouteSearchResultEntryKt.bySortModes(result, context: appContext, recentSortMode: recentSort, includeFavouritesInRecent: listType != RouteListType.Companion().RECENT, prioritizeWithTimetable: activeSortMode.filterTimetableActive, proximitySortOrigin: proximitySortOrigin, replacementBusesLast: replacementBusesLast)
             self.sortedByMode = sortedByMode
             withAnimation() {
                 self.sortedResults = sortedByMode[activeSortMode.routeSortMode]!
@@ -296,7 +299,7 @@ struct ListRoutesView: AppScreenView {
     @ViewBuilder func RouteRow(route: StopIndexedRouteSearchResultEntry) -> some View {
 
 
-        let closure = route.co.isBus ? route.stopInfo.flatMap {
+        let closure = route.co.name == "buses" ? route.stopInfo.flatMap {
             stopClosures?.status(stopId: $0.stopId, routeNumber: route.route!.routeNumber)
         } : nil
         let railLine = route.co.isRail ? route.co : nil
@@ -308,6 +311,9 @@ struct ListRoutesView: AppScreenView {
         let operatorName = railLine.map { FormattedTextKt.asFormattedText($0.modeLabel, style: [].asKt()) } ?? route.co.getDisplayFormattedName(routeNumber: route.route!.routeNumber, language: Shared().language, elseName: FormattedTextKt.asFormattedText("???", style: [].asKt()), elseColor: 0xFFFFFFFF as Int64)
         let secondLine: [AttributedString] = {
             var list: [AttributedString] = []
+            if let days = registry(appContext).replacementBusOperatingDays(route: route.route!) {
+                list.append(days.asAttributedString())
+            }
             if listType == RouteListType.Companion().RECENT {
                 list.append(appContext.formatDateTime(localDateTime: TimeUtilsKt.toLocalDateTime(Shared().findLookupRouteTime(routeKey: route.routeKey)?.int64Value ?? 0), includeTime: true).asAttributedString())
             }
@@ -450,7 +456,9 @@ struct ListRoutesEtaView: View {
                                 return text1.asAttributedString(fontSize: 17.scaled(appContext, true)) + text2.asAttributedString(fontSize: 8.scaled(appContext, true))
                             }
                         }()
-                        Text(text)
+                        Text(eta.firstLine.shortText.isScheduled
+                             ? text + "\n(Scheduled)".asAttributedString(fontSize: 7.5.scaled(appContext, true))
+                             : text)
                             .multilineTextAlignment(.trailing)
                             .lineSpacing(0)
                             .frame(alignment: .trailing)

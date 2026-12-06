@@ -39,6 +39,7 @@ import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.math.roundToInt
@@ -53,7 +54,12 @@ object LondonBusTimetables {
     private data class CachedTimetable(val loadedAt: Long, val schedules: List<Schedule>)
 
     data class StopPair(val stop: String, val destination: String)
-    data class Schedule(val name: String, val departures: List<Int>, val frequencies: List<Frequency>)
+    data class Schedule(
+        val name: String,
+        val departures: List<Int>,
+        val frequencies: List<Frequency>,
+        val operatingDate: LocalDate? = null
+    )
     data class Frequency(val start: Int, val end: Int, val minimumMinutes: Int, val maximumMinutes: Int)
 
     suspend fun get(line: String, stops: List<StopPair>, direction: String): List<Schedule> {
@@ -129,4 +135,10 @@ object LondonBusTimetables {
         val minute = optInt("minute", -1)
         return if (hour >= 0 && minute in 0..59) hour * 60 + minute else null
     }
+}
+
+internal fun replacementBusDateLabel(date: LocalDate): String {
+    val weekday = date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)
+    val month = date.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)
+    return "$weekday ${date.day} $month"
 }

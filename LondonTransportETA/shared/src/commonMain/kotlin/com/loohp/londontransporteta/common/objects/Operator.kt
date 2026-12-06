@@ -58,6 +58,11 @@ class Operator private constructor(
             displayName = "Buses", color = 0xFFE53935, modeLabel = "Buses"
         ).also { VALUES[it.name] = it }
 
+        val RAIL_REPLACEMENT_BUS = Operator(
+            "rail_replacement_bus", COUNTER.incrementAndGet(), null, true,
+            displayName = "Rail replacement bus", shortName = "RRB", color = BUSES.color, modeLabel = "RRB"
+        ).also { VALUES[it.name] = it }
+
         val BAKERLOO = createRail("bakerloo", "Bakerloo", "BL", 0xFFB36305)
         val CENTRAL = createRail("central", "Central", "CEN", 0xFFE32017)
         val CIRCLE = createRail("circle", "Circle", "CIR", 0xFFFFD300)

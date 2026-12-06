@@ -53,7 +53,7 @@ val elizabethSurfaceToThroughStation: Map<String, String> = mapOf(
 
 fun normalizeLondonRouteSearch(query: String): String = query.filter { it.isLetterOrDigit() }.lowercase()
 
-val Operator.isLondonTransport: Boolean get() = this === Operator.BUSES || isRail
+val Operator.isLondonTransport: Boolean get() = this === Operator.BUSES || this === Operator.RAIL_REPLACEMENT_BUS || isRail
 
 val londonRailViaSuffix = Regex("""\s+(?:\(\s*)?via\s+(.+)$""", RegexOption.IGNORE_CASE)
 

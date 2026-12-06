@@ -92,7 +92,6 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -116,9 +115,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -243,10 +244,11 @@ private data class RailMapEdge(
     val night: Boolean,
     val points: List<Float>
 ) {
-    // The mask is in the finished SVG's coordinates. Offset the sampled
-    // centreline on both sides, then clip the original stroke at its own layer.
-    fun clipContour(extraRadius: Float = 0F): String {
+    // The centreline is sampled in the SVG's coordinates. Keep every contour
+    // clockwise so overlapping sections add to the mask, even on reversed edges.
+    fun addClipContour(path: Path, extraRadius: Float = 0F, roundEnds: Boolean = false) {
         val centres = points.chunked(2).map { Offset(it[0], it[1]) - viewBoxOrigin }
+        if (centres.size < 2) return
         val radius = (if (line == "tram") 2.5F else 4.5F) + extraRadius
         val offsets = centres.indices.map { i ->
             val tangent = centres[(i + 1).coerceAtMost(centres.lastIndex)] - centres[(i - 1).coerceAtLeast(0)]
@@ -255,8 +257,18 @@ private data class RailMapEdge(
         }
         val polygon = centres.indices.map { centres[it] + offsets[it] } +
             centres.indices.reversed().map { centres[it] - offsets[it] }
-        return polygon.joinToString(prefix = "M", separator = "L", postfix = "Z") {
-            "${it.x.roundToInt()},${it.y.roundToInt()}"
+        val area = polygon.indices.sumOf { i ->
+            val a = polygon[i]
+            val b = polygon[(i + 1) % polygon.size]
+            a.x.toDouble() * b.y - b.x.toDouble() * a.y
+        }
+        val clockwise = if (area < 0) polygon.asReversed() else polygon
+        path.moveTo(clockwise.first().x, clockwise.first().y)
+        for (i in 1 until clockwise.size) path.lineTo(clockwise[i].x, clockwise[i].y)
+        path.close()
+        if (roundEnds) {
+            path.addOval(Rect(center = centres.first(), radius = radius), Path.Direction.Clockwise)
+            path.addOval(Rect(center = centres.last(), radius = radius), Path.Direction.Clockwise)
         }
     }
 }
@@ -290,23 +302,47 @@ private fun railMapDrawingStatus(
     delayed: Set<RailMapEdge>
 ): RailMapDrawingStatus {
     val sectionsByLine = index.edges.groupingBy { it.line }.eachCount()
+    val openEdges = index.edges.filterNot { it in outOfHours || it in disrupted }
+    val partialLines = (outOfHours.asSequence() + disrupted.asSequence()).map { it.line }.toSet()
+    val openTrackPaths = openEdges.filter { it.line in partialLines }.groupBy { it.line }.mapValues { (_, segments) ->
+        Path().apply {
+            // Cover the active stroke up to the split, with a smaller margin than the closure mask.
+            for (segment in segments) segment.addClipContour(this, extraRadius = -1F, roundEnds = true)
+        }
+    }
     fun trackMask(edges: Set<RailMapEdge>): RailMapTrackMask {
         val byLine = edges.groupBy { it.line }
         val fullLines = byLine.filter { (line, segments) -> segments.size == sectionsByLine[line] }.keys
-        val paths = byLine.filterKeys { it !in fullLines }.mapValues { (_, segments) ->
-            PathParser().parsePathString(segments.joinToString(separator = "") { it.clipContour() }).toPath()
+        val paths = byLine.filterKeys { it !in fullLines }.mapValues { (line, segments) ->
+            val muted = Path().apply {
+                for (segment in segments) segment.addClipContour(this)
+            }
+            // Both branches paint their shared approach. The active stroke paints last.
+            val closedOnly = openTrackPaths[line]?.let { Path.combine(PathOperation.Difference, muted, it) } ?: muted
+            RailMapSectionMask(muted, closedOnly)
         }
         return RailMapTrackMask(fullLines, paths)
     }
 
-    val openStops = index.edges.asSequence().filterNot { it in outOfHours || it in disrupted }
-        .flatMap { edge -> sequenceOf(edge.a, edge.b).filterNot { edge.line to it in closedStops } }.toSet()
+    fun RailMapEdge.stationTracks() = sequenceOf(line to a, line to b)
+    val openStationTracks = openEdges.asSequence()
+        .flatMap { it.stationTracks() }.filterNot { it in closedStops }.toSet()
+    val openStops = openStationTracks.mapTo(mutableSetOf()) { it.second }
+    val stationTracks = index.edges.asSequence().flatMap { it.stationTracks() }.toSet()
+    val closedStationStops = stationTracks.asSequence().map { it.second }
+        .filterNot { it in openStops }.toSet()
+    val closedStationTracks = (stationTracks - openStationTracks).groupBy({ it.first }, { it.second })
+        .mapValues { (_, stops) -> stops.toSet() }
     val dimLabels = index.labels.filter { label -> label.stops.none { it in openStops } }
         .mapTo(mutableSetOf()) { it.id }
     val delayPaths = delayed.filterNot { it in outOfHours || it in disrupted }.groupBy { it.line }.mapValues { (_, segments) ->
-        PathParser().parsePathString(segments.joinToString(separator = "") { it.clipContour(extraRadius = 4F) }).toPath()
+        Path().apply {
+            for (segment in segments) segment.addClipContour(this, extraRadius = 4F)
+        }
     }
-    return RailMapDrawingStatus(trackMask(outOfHours), trackMask(disrupted), dimLabels, delayPaths)
+    return RailMapDrawingStatus(
+        trackMask(outOfHours), trackMask(disrupted), dimLabels, closedStationStops, closedStationTracks, delayPaths
+    )
 }
 
 private data class RailMapStatus(
@@ -373,15 +409,23 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
             val severity = status.text("statusSeverityDescription") ?: continue
             knownLines.add(line)
             if (severity == "Good Service" || severity == "No Issues") continue
-            val validity = status.objects("validityPeriods")
-            val active = validity.isEmpty() || validity.any { it.text("isNow") != "false" }
+            val validity = status.objects("validityPeriods").map { period ->
+                val start = period.text("fromDate")?.let { runCatching { it.parseInstant() }.getOrNull() }
+                val end = period.text("toDate")?.let { runCatching { it.parseInstant() }.getOrNull() }
+                Triple(start, end, period.text("isNow") != "false")
+            }
+            // A planned closure can have isNow=false even while its published window is active.
+            val active = validity.isEmpty() || validity.any { (start, end, isNow) ->
+                (start == null || start <= now) && (end == null || now < end) &&
+                    (isNow || (start != null && end != null))
+            }
             // TfL uses severity 20 for the end of scheduled service, including some "No Service" entries.
             if (severity == "Service Closed" || status.text("statusSeverity") == "20") {
                 if (active) scheduledClosedLines.add(line)
                 continue
             }
-            if (!active && validity.none { period ->
-                    period.text("fromDate")?.let { runCatching { it.parseInstant() }.getOrNull() }?.let { it > now } == true
+            if (!active && validity.none { (start, end) ->
+                    start != null && start > now && (end == null || end > start)
                 }) continue
             val disruption = status["disruption"] as? JsonObject
             val message = status.text("reason") ?: disruption?.text("description") ?: severity
@@ -710,9 +754,12 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         lines.isNotEmpty() && linesOutsideHours.containsAll(lines)
     }
     val activeNotices = status?.notices.orEmpty()
-    val hasNightService = remember(night, nightEdges, linesOutsideHours, status) {
-        night && nightEdges.any { it.line !in linesOutsideHours && status?.isDisruptionClosure(it) != true }
+    val runningNightLines = remember(night, nightEdges, linesOutsideHours, status) {
+        if (!night) emptySet() else nightEdges.asSequence()
+            .filter { it.line !in linesOutsideHours && status?.isDisruptionClosure(it) != true }
+            .map { it.line }.toSet()
     }
+    val hasNightService = runningNightLines.isNotEmpty()
     val outOfHoursEdges = remember(index, linesOutsideHours, night) {
         index?.edges.orEmpty().filterTo(mutableSetOf()) { it.line in linesOutsideHours || (night && !it.night) }
     }
@@ -894,7 +941,7 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         val upcoming = status?.upcomingNotices.orEmpty().filterKeys(lineFilter)
         val outsideHours = linesOutsideHours.filter(lineFilter).sortedBy { Operator.valueOf(it).ordinal }
         val showNightService = hasNightService && !allOutsideHours && !noticeOutsideHours &&
-            (noticeLine == null || noticeLine in nightLines)
+            (noticeLine == null || noticeLine in runningNightLines)
         PlatformModalBottomSheet(onDismissRequest = { showNotices = false }, sheetState = rememberPlatformModalBottomSheetState()) {
             LazyColumn(Modifier.fillMaxWidth()) {
                 item {
@@ -905,8 +952,7 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
                         Text("Live status unavailable", Modifier.padding(16.dp))
                     }
                     if (showNightService) {
-                        val title = if (noticeLine?.let { Operator.valueOf(it).modeLabel == "LO" } == true) "Night Overground" else "Night Tube"
-                        Text(title, Modifier.padding(16.dp))
+                        Text("Night Tube", Modifier.padding(16.dp))
                     }
                     if (outsideHours.isNotEmpty() || noticeOutsideHours) {
                         val names = outsideHours.joinToString(", ") { Operator.valueOf(it).displayName }
@@ -1168,7 +1214,7 @@ private fun RailMapStationSheet(
                                 !available && status == null && !liveFailed -> "Updating" to RouteBranchStatus.INACTIVE.indicatorColor
                                 !available -> "Status unavailable" to RouteBranchStatus.INACTIVE.indicatorColor
                                 disruptionColor != null -> "Disruption" to disruptionColor
-                                night -> (if (co.modeLabel == "LO") "Night Overground" else "Night Tube") to nightServiceIndicatorColor
+                                night -> "Night Tube" to nightServiceIndicatorColor
                                 else -> "Good Service" to RouteBranchStatus.ACTIVE.indicatorColor
                             }
                             TextButton(onClick = { openStatus(line, outsideHours) }, enabled = available || outsideHours) {

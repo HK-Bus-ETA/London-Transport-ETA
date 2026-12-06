@@ -58,6 +58,7 @@ private val tileScales = floatArrayOf(0.5F, 0.75F, 1F, 1.5F, 2F, 3F, 4F, 6F, 8F,
 private val outOfHoursTrackColor = Color(0xFFE9E9E9)
 private val suspendedTrackColor = Color(0xFFD6D6D6)
 private val suspendedLabelColor = Color(0xFF808080)
+private val closedStationColor = Color(0xFF949494)
 
 @Serializable
 private data class RailMapGeometryData(val glyphs: Map<String, String>, val draws: List<RailMapDrawData>)
@@ -71,7 +72,10 @@ private data class RailMapDrawData(
     val fill: Int? = null,
     val stroke: RailMapStrokeData? = null,
     val label: Int? = null,
-    val line: String? = null
+    val line: String? = null,
+    val trackInset: Boolean = false,
+    val stationStops: List<String> = emptyList(),
+    val stationLine: String? = null
 )
 
 @Serializable
@@ -84,12 +88,16 @@ private data class RailMapStrokeData(
     val phase: Float = 0F
 )
 
-internal data class RailMapTrackMask(val lines: Set<String>, val sections: Map<String, Path>)
+internal data class RailMapSectionMask(val includingSharedTrack: Path, val closedOnly: Path)
+
+internal data class RailMapTrackMask(val lines: Set<String>, val sections: Map<String, RailMapSectionMask>)
 
 internal data class RailMapDrawingStatus(
     val outOfHours: RailMapTrackMask,
     val disrupted: RailMapTrackMask,
     val closedLabels: Set<Int>,
+    val closedStationStops: Set<String>,
+    val closedStationTracks: Map<String, Set<String>>,
     val delayedSections: Map<String, Path>
 ) {
     private val delayBounds = delayedSections.values.map { it.getBounds() }
@@ -178,6 +186,8 @@ internal class RailMapTileCache {
 
 internal class RailMapDrawing(bytes: ByteArray) {
     private val operations: List<Operation>
+    private val tracks: List<Operation>
+    private val firstTrack: Operation?
 
     init {
         val geometry = Json.decodeFromString<RailMapGeometryData>(bytes.decodeToString())
@@ -191,11 +201,19 @@ internal class RailMapDrawing(bytes: ByteArray) {
             }
             Operation(data, path)
         }
+        tracks = operations.filter { it.line != null }
+        firstTrack = tracks.firstOrNull()
     }
 
     fun draw(scope: DrawScope, visible: IntRect, status: RailMapDrawingStatus?) = with(scope) {
         val glowBounds = if (status?.delayedSections.isNullOrEmpty()) visible else visible.inflate(8)
         for (operation in operations) {
+            if (status != null && operation === firstTrack) {
+                // Paint all closed track portions below the first active track stroke.
+                for (track in tracks) {
+                    if (track.bounds.overlaps(glowBounds)) track.drawClosedTrack(this, status)
+                }
+            }
             if (operation.bounds.overlaps(glowBounds)) operation.draw(this, status)
         }
     }
@@ -246,7 +264,10 @@ internal class RailMapDrawing(bytes: ByteArray) {
         }
         private val fill = data.fill?.let { Color(it or 0xFF000000.toInt()) }
         private val label = data.label
-        private val line = data.line
+        val line = data.line
+        private val trackInset = data.trackInset
+        private val stationStops = data.stationStops
+        private val stationLine = data.stationLine
         private val strokeColor = data.stroke?.let { Color(it.color or 0xFF000000.toInt()) }
         private val stroke = data.stroke?.let { spec ->
             val effect = spec.dash?.let { dash ->
@@ -261,50 +282,72 @@ internal class RailMapDrawing(bytes: ByteArray) {
             )
         }
 
-        private val glow = stroke?.takeIf { line != null }?.let {
+        private val glow = stroke?.takeIf { line != null && !trackInset }?.let {
             listOf(
                 Stroke(width = it.width * 2.6F, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 Stroke(width = it.width * 1.8F, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
 
+        fun drawClosedTrack(scope: DrawScope, status: RailMapDrawingStatus) = with(scope) {
+            val track = line ?: return@with
+            if (stroke == null) return@with
+            fun DrawScope.drawMuted(color: Color) {
+                val paint = if (trackInset) strokeColor ?: color else color
+                drawTransformed { drawPath(path, paint, style = stroke) }
+            }
+            when (track) {
+                in status.outOfHours.lines -> drawMuted(outOfHoursTrackColor)
+                in status.disrupted.lines -> drawMuted(suspendedTrackColor)
+                else -> {
+                    status.disrupted.sections[track]?.let { clipPath(it.includingSharedTrack) { drawMuted(suspendedTrackColor) } }
+                    status.outOfHours.sections[track]?.let { clipPath(it.includingSharedTrack) { drawMuted(outOfHoursTrackColor) } }
+                }
+            }
+        }
+
+        private fun isStationClosed(status: RailMapDrawingStatus): Boolean {
+            val closedStations = if (stationLine == null) {
+                status.closedStationStops
+            } else {
+                if (stationLine in status.outOfHours.lines || stationLine in status.disrupted.lines) return true
+                status.closedStationTracks[stationLine].orEmpty()
+            }
+            return stationStops.isNotEmpty() && stationStops.all { it in closedStations }
+        }
+
         fun draw(scope: DrawScope, status: RailMapDrawingStatus?) = with(scope) {
-            val paint = if (label != null && status?.closedLabels?.contains(label) == true) suspendedLabelColor else fill
-            val wholeTrackColor = when {
-                line == null -> null
-                status?.outOfHours?.lines?.contains(line) == true -> outOfHoursTrackColor
-                status?.disrupted?.lines?.contains(line) == true -> suspendedTrackColor
-                else -> null
+            val stationClosed = status != null && isStationClosed(status)
+            // Keep the white underpainting so interchange symbols retain their shape.
+            val paint = when {
+                label != null && status?.closedLabels?.contains(label) == true -> suspendedLabelColor
+                stationClosed && fill != null && fill != Color.White -> closedStationColor
+                else -> fill
             }
-            val outline = wholeTrackColor ?: strokeColor
-            val outOfHours = if (line != null && wholeTrackColor == null) status?.outOfHours?.sections?.get(line) else null
-            val disrupted = if (line != null && wholeTrackColor == null) status?.disrupted?.sections?.get(line) else null
-            val delay = if (line != null && wholeTrackColor == null) status?.delayedSections?.get(line) else null
-            if (delay != null && glow != null) {
-                clipPath(delay) {
-                    if (outOfHours != null && disrupted != null) {
-                        clipPath(outOfHours, ClipOp.Difference) {
-                            clipPath(disrupted, ClipOp.Difference) { drawGlow() }
-                        }
-                    } else {
-                        val closedSection = outOfHours ?: disrupted
-                        if (closedSection != null) clipPath(closedSection, ClipOp.Difference) { drawGlow() }
-                        else drawGlow()
-                    }
+            val linePaint = if (stationClosed && strokeColor != null && strokeColor != Color.White) closedStationColor else strokeColor
+            val track = line
+            if (track != null && status != null && (track in status.outOfHours.lines || track in status.disrupted.lines)) return@with
+
+            fun DrawScope.drawActive() {
+                val delay = track?.let { status?.delayedSections?.get(it) }
+                if (delay != null && glow != null) clipPath(delay) { drawGlow() }
+                drawTransformed {
+                    if (paint != null) drawPath(path, paint)
+                    if (linePaint != null && stroke != null) drawPath(path, linePaint, style = stroke)
                 }
             }
-            drawTransformed {
-                if (paint != null) drawPath(path, paint)
-                if (outline != null && stroke != null) drawPath(path, outline, style = stroke)
-            }
-            // Both versions occupy the same layer as the affected stroke.
-            if (stroke != null) {
-                if (disrupted != null) {
-                    clipPath(disrupted) { drawTransformed { drawPath(path, suspendedTrackColor, style = stroke) } }
+
+            val outOfHours = track?.let { status?.outOfHours?.sections?.get(it)?.closedOnly }
+            val disrupted = track?.let { status?.disrupted?.sections?.get(it)?.closedOnly }
+            if (outOfHours != null) {
+                clipPath(outOfHours, ClipOp.Difference) {
+                    if (disrupted != null) clipPath(disrupted, ClipOp.Difference) { drawActive() }
+                    else drawActive()
                 }
-                if (outOfHours != null) {
-                    clipPath(outOfHours) { drawTransformed { drawPath(path, outOfHoursTrackColor, style = stroke) } }
-                }
+            } else if (disrupted != null) {
+                clipPath(disrupted, ClipOp.Difference) { drawActive() }
+            } else {
+                drawActive()
             }
         }
 

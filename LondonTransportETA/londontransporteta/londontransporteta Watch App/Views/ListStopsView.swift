@@ -164,7 +164,7 @@ struct ListStopsView: AppScreenView {
             }
         }
         .onAppear {
-            if co.isBus, closureSubscription == nil {
+            if co.name == "buses", closureSubscription == nil {
                 closureSubscription = LondonBusStopClosures.shared.watch { stopClosures = $0 }
             }
             if closestIndex >= 0 {
@@ -214,9 +214,15 @@ struct ListStopsView: AppScreenView {
         let coColor = co.isRail
             ? LondonRailDiagramKt.londonRailWatchColor(argb: co.color).asColor()
             : co.getColor(routeNumber: routeNumber, elseColor: 0xFFFFFFFF as Int64).asColor()
-        let title = co.isRail ? co.displayName
-            : (co.getDisplayName(routeNumber: routeNumber, language: Shared().language, elseName: "???")
-                + " " + co.getDisplayRouteNumber(routeNumber: routeNumber, shortened: false))
+        let title: String
+        if co == Operator.Companion().BUSES || co == Operator.Companion().RAIL_REPLACEMENT_BUS {
+            title = "Bus " + routeNumber
+        } else if co.isRail {
+            title = co.displayName
+        } else {
+            title = co.getDisplayName(routeNumber: routeNumber, language: Shared().language, elseName: "???")
+                + " " + co.getDisplayRouteNumber(routeNumber: routeNumber, shortened: false)
+        }
         return VStack(alignment: .center, spacing: 2.scaled(appContext)) {
             Text(title)
                 .foregroundColor(coColor.adjustBrightness(percentage: ambientMode ? 0.7 : 1))
@@ -256,7 +262,7 @@ struct ListStopsView: AppScreenView {
     func StopRow(index: Int) -> some View {
         let stopData = stopList[index]
         let stopNumber = index + 1 
-        let closure = co.isBus ? stopClosures?.status(stopId: stopData.stopId, routeNumber: routeNumber) : nil
+        let closure = co.name == "buses" ? stopClosures?.status(stopId: stopData.stopId, routeNumber: routeNumber) : nil
         let isClosest = closestIndex == stopNumber
         let brightness = co.isTrain || stopData.branchIds.contains(currentBranch) ? 1 : 0.65
         let coColor = co.isRail

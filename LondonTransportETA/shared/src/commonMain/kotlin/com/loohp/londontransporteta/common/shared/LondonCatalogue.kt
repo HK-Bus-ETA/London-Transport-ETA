@@ -59,7 +59,9 @@ internal data class LondonCatalogue(
                 orig = englishText(if (rail) route.origin.withoutLondonRailStationSuffix() else route.origin),
                 dest = englishText(if (rail) route.destination.withoutLondonRailStationSuffix() else route.destination),
                 stops = mapOf(operator to route.stops),
-                firstStopTimetable = route.firstStopTimetable
+                firstStopTimetable = route.firstStopTimetable,
+                replacementTimetable = route.replacementTimetable,
+                replacementLiveLine = route.replacementLiveLine
             )
         }
         val railStopIds = routeList.values.asSequence()
@@ -110,7 +112,9 @@ internal data class LondonCatalogue(
                     origin = route.orig.en,
                     destination = route.dest.en,
                     stops = route.stops.getValue(operator),
-                    firstStopTimetable = route.firstStopTimetable
+                    firstStopTimetable = route.firstStopTimetable,
+                    replacementTimetable = route.replacementTimetable,
+                    replacementLiveLine = route.replacementLiveLine
                 )
             }
             val stops = data.dataSheet.stopList.mapValues { (_, stop) ->
@@ -149,7 +153,9 @@ internal data class LondonRoute(
     val origin: String,
     val destination: String,
     val stops: List<String>,
-    val firstStopTimetable: FirstStopTimetable? = null
+    val firstStopTimetable: FirstStopTimetable? = null,
+    val replacementTimetable: Map<String, List<List<Int>>> = emptyMap(),
+    val replacementLiveLine: String? = null
 )
 
 @Serializable

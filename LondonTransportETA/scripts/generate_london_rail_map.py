@@ -83,6 +83,15 @@ def capsule_offsets(symbol):
     return (8, 16, 24) if symbol.startswith("#cap3") else (8, 16)
 
 
+def station_label_keys(identifier, extra_suffixes=()):
+    # Preserve exact labels and index variants such as Farringdon_circle_base.
+    words = identifier.split("_")
+    yield key(identifier)
+    while words and words[-1].lower() in {*LINES, "base", "nr", "lo", "lu", "rail", "tube", "acc", *extra_suffixes}:
+        words.pop()
+        yield key("_".join(words))
+
+
 def station_points(root, include_capsules=False):
     points = defaultdict(list)
     for element, matrix, _, title in walk(root.find(f".//*[@id='station_nodes']")):
@@ -99,15 +108,9 @@ def station_points(root, include_capsules=False):
             offsets = capsule_offsets(symbol)
         if identifier == "Bank_Monument_hub":
             points["monument"].append((x + 20.25, y + 27))
-        # Preserve exact labels and index variants such as Farringdon_circle_base.
-        labels = [identifier]
-        words = identifier.split("_")
-        while words and words[-1].lower() in {*LINES, "base", "nr", "lo", "lu", "rail", "tube"}:
-            words.pop()
-            labels.append("_".join(words))
-        for label in labels:
-            points[key(label)].append((x, y))
-            points[key(label)].extend(coordinates(matrix, local_x + offset, local_y) for offset in offsets)
+        for label in station_label_keys(identifier):
+            points[label].append((x, y))
+            points[label].extend(coordinates(matrix, local_x + offset, local_y) for offset in offsets)
     return points
 
 
@@ -206,12 +209,45 @@ class TrackGraph:
         distance = math.dist(self.points[a], self.points[b])
         self.links[a][b] = self.links[b][a] = distance
 
-    def nearest(self, candidates):
+    def nearest(self, candidates, tolerance=27):
         distance, index, point = min(
             (math.dist(point, anchor), i, anchor)
             for anchor in candidates for i, point in enumerate(self.points)
         )
-        return (index, point) if distance <= 27 else None
+        return (index, point) if distance <= tolerance else None
+
+    def station_track_nodes(self, primary, targets):
+        nodes = [primary]
+        for target in targets:
+            match = self.nearest([target], tolerance=3.5)
+            if match is None:
+                continue
+            candidate, _ = match
+            point = self.points[candidate]
+            if math.dist(point, self.points[primary]) <= 25 and all(
+                math.dist(point, self.points[existing]) > 4 for existing in nodes
+            ):
+                nodes.append(candidate)
+        return nodes
+
+    def path_between_stations(self, first, last, station_nodes):
+        starts, ends = station_nodes[first], station_nodes[last]
+        if len(starts) == len(ends) == 1:
+            return self.path(starts[0], ends[0])
+
+        def score(points):
+            # The shortest path can use the other branch of an interchange
+            # and pass a station that is absent from this direct section.
+            extra_stops = sum(self.path_passes_station(points, nodes)
+                              for stop, nodes in station_nodes.items() if stop not in (first, last))
+            length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+            return extra_stops, length
+
+        paths = (self.path(start, end) for start in starts for end in ends)
+        return min((points for points in paths if len(points) >= 2), key=score, default=[])
+
+    def path_passes_station(self, points, nodes):
+        return any(math.dist(self.points[node], point) <= 2.5 for node in nodes for point in points)
 
     def path(self, start, end):
         queue = [(0, start)]
@@ -242,19 +278,19 @@ def night_sections(line):
         headers={"User-Agent": "LondonTransportETA (https://londontransporteta.co.uk)"},
     )
     with urlopen(request, timeout=20) as response:
-        sequences = json.load(response)["stopPointSequences"]
-    if not sequences:
-        raise ValueError(f"TfL returned no Night routes for {line}")
-    result = set()
-    for sequence in sequences:
-        ids = [stop["id"] for stop in sequence["stopPoint"]]
-        result.update(section(a, b) for a, b in zip(ids, ids[1:]))
-        for adjacent in sequences:
-            if adjacent["direction"] == sequence["direction"] and adjacent["branchId"] in sequence.get("nextBranchIds", []):
-                first = adjacent["stopPoint"][0]["id"]
-                if first != ids[-1]:
-                    result.add(section(ids[-1], first))
-    return result
+        sections = ordered_night_sections(json.load(response))
+    if not sections:
+        raise ValueError(f"TfL returned no ordered Night routes for {line}")
+    return sections
+
+
+def ordered_night_sections(data):
+    sections = set()
+    for route in data.get("orderedLineRoutes", ()):
+        if route.get("serviceType") == "Night":
+            ids = route.get("naptanIds", ())
+            sections.update(zip(ids, ids[1:]))
+    return sections
 
 
 def rgb(value):
@@ -325,7 +361,115 @@ def label_tokens(root, stations):
     return labels, entries
 
 
-def map_template(root, labels):
+def tag_station_paints(root, stations, edges):
+    """Mark the flattened paints belonging to each station symbol."""
+    href = "{http://www.w3.org/1999/xlink}href"
+    use, circle, path_tag = f"{{{SVG}}}use", f"{{{SVG}}}circle", f"{{{SVG}}}path"
+    station_symbols = re.compile(r"^(?:int|cap[23]|st|term|nr$|wheelchair$|crutch$|x_acc$)")
+    connector_classes = {"osi", "osib", "isi", "isib", "isit"}
+    named_paths = {node.get("id"): node for node in root.iter(path_tag) if node.get("id")}
+    tracks_by_line = track_paths(root)
+    stops_by_line = defaultdict(set)
+    for edge in edges:
+        stops_by_line[edge["line"]].update((edge["a"], edge["b"]))
+    stops_by_name = defaultdict(set)
+    for station in stations.values():
+        for stop_id, name in station.items():
+            stops_by_name[key(name)].add(stop_id)
+    codes = sorted(LINES, key=len, reverse=True)
+    tags = {}
+    for group in ("station_nodes", "acc_station"):
+        layer = root.find(f".//*[@id='{group}']")
+        parents = {node: parent for parent in layer.iter() for node in parent}
+        descendants = set()
+        for node, matrix, classes, label in list(walk(layer)):
+            if node in descendants or node not in parents:
+                continue
+            symbol = node.get(href, "").removeprefix("#")
+            line = None
+            if node.tag == use and station_symbols.match(symbol):
+                x = float(node.get("x", "0"))
+                y = float(node.get("y", "0"))
+                offsets = (0, *capsule_offsets(symbol)) if symbol.startswith("cap") else (0,)
+                anchors = [coordinates(matrix, x + offset, y) for offset in offsets]
+                code = symbol.removeprefix("term").removeprefix("st")
+                line = next((LINES[name] for name in codes if code.startswith(name)), None) if code != symbol else None
+            elif connector_classes.intersection(classes) and node.tag in (path_tag, use):
+                path = node if node.tag == path_tag else named_paths.get(symbol)
+                if path is None:
+                    continue
+                x, y = float(node.get("x", "0")), float(node.get("y", "0"))
+                anchors = []
+                for segment in SvgPath(path.get("d", "")):
+                    if isinstance(segment, Move):
+                        continue
+                    count = max(1, math.ceil(segment.length() / 4))
+                    for i in range(count + 1):
+                        point = segment.point(i / count)
+                        anchors.append(coordinates(matrix, x + point.x, y + point.y))
+            elif node.findall(circle):
+                # Some compound interchanges draw their capsule, circles and connector as one group.
+                x = y = 0
+                anchors = [coordinates(matrix, x, y)]
+                anchors.extend(coordinates(matrix, float(c.get("cx", "0")), float(c.get("cy", "0")))
+                               for c in node.findall(circle))
+                descendants.update(node.iter())
+            else:
+                continue
+
+            ids = set()
+            for anchor in anchors:
+                candidates = []
+                for point, station in stations.items():
+                    stop_ids = set(station) if line is None else set(station) & stops_by_line[line]
+                    if stop_ids and (distance := math.dist(anchor, point)) <= 9:
+                        candidates.append((distance, stop_ids))
+                if candidates:
+                    nearest = min(distance for distance, _ in candidates)
+                    for distance, stop_ids in candidates:
+                        if distance <= nearest + (3.5 if line is None else 1.0):
+                            ids.update(stop_ids)
+            if not ids and label:
+                for name in station_label_keys(label, extra_suffixes=("overground", "deep", "surface")):
+                    named_stops = stops_by_name[name]
+                    ids = named_stops if line is None else named_stops & stops_by_line[line]
+                    if len(ids) > 1 and line is None:
+                        # Different platforms can share a name without serving the same lines.
+                        nearby_stops = {
+                            stop for track_line, paths in tracks_by_line.items()
+                            if stops_by_line[track_line] & ids and any(
+                                math.dist(point, anchor) <= 7
+                                for path in paths for point in path for anchor in anchors
+                            )
+                            for stop in stops_by_line[track_line] & ids
+                        }
+                        ids = nearby_stops or ids
+                    if ids:
+                        break
+            if not ids and line is None:
+                continue
+            number = len(tags) + 1
+            tags[number] = {"stationStops": sorted(ids)}
+            if line is not None:
+                tags[number]["stationLine"] = line
+
+            def sentinel(red):
+                blue, green = number % 256, number // 256
+                return ET.Element(f"{{{SVG}}}rect", {
+                    "x": str(x), "y": str(y), "width": "1", "height": "1",
+                    "transform": node.get("transform", ""),
+                    "style": f"fill:#{red:02x}{green:02x}{blue:02x};stroke:none",
+                })
+
+            parent = parents[node]
+            i = list(parent).index(node)
+            parent.insert(i, sentinel(6))
+            parent.insert(i + 2, sentinel(7))
+    return tags
+
+
+def map_template(root, labels, stations, edges):
+    station_tags = tag_station_paints(root, stations, edges)
     css = "\n".join(style.text or "" for style in root.findall(f"{{{SVG}}}style"))
     colors = {}
     for code, color in re.findall(r"\.s([a-z0-9]+)\s*\{[^}]*?stroke:\s*#([0-9a-fA-F]+)", css):
@@ -344,9 +488,25 @@ def map_template(root, labels):
     flattened = ET.fromstring(cairosvg.svg2svg(bytestring=ET.tostring(root)))
     track_layer = False
     marked_tracks = set()
+    station = None
+    marked_stations = set()
     for parent in list(flattened.iter()):
         for node in list(parent):
             fill = rgb(node.get("fill"))
+            if fill and fill[0] in (6, 7) and (number := fill[1] * 256 + fill[2]) in station_tags:
+                if fill[0] == 6:
+                    if station is not None:
+                        raise ValueError("Nested station paint markers")
+                    station = number
+                    marked_stations.add(number)
+                else:
+                    if station != number:
+                        raise ValueError("Mismatched station paint marker")
+                    station = None
+                parent.remove(node)
+                continue
+            if station is not None:
+                node.set("data-rail-station", str(station))
             if fill in {(1, 2, 3), (1, 2, 4)}:
                 track_layer = fill == (1, 2, 3)
                 parent.remove(node)
@@ -361,6 +521,8 @@ def map_template(root, labels):
                 clipped.append(grey)
                 parent.insert(list(parent).index(node) + 1, clipped)
                 marked_tracks.add(line)
+    if station is not None or marked_stations != station_tags.keys():
+        raise ValueError(f"Missing station paint markers: {sorted(station_tags.keys() - marked_stations)}")
     if marked_tracks != set(LINES.values()):
         raise ValueError(f"Found track layers for {sorted(marked_tracks)}")
     defs = ET.Element(f"{{{SVG}}}defs")
@@ -368,7 +530,7 @@ def map_template(root, labels):
         clip = ET.SubElement(defs, f"{{{SVG}}}clipPath", {"id": f"closed-{line}"})
         ET.SubElement(clip, f"{{{SVG}}}path", {"d": f"RAIL_TRACK_{line}"})
     flattened.insert(0, defs)
-    return ET.tostring(flattened, encoding="utf-8", xml_declaration=True)
+    return ET.tostring(flattened, encoding="utf-8", xml_declaration=True), station_tags
 
 
 def index_map_regions(template):
@@ -446,7 +608,7 @@ def preview_svg(template):
     return root
 
 
-def write_map_geometry(template, output):
+def write_map_geometry(template, output, station_tags):
     """Compile the flattened SVG into a reusable, ordered list of native drawing commands."""
     parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
     root = ET.fromstring(template, parser=parser)
@@ -483,6 +645,8 @@ def write_map_geometry(template, output):
         if bounds is None:
             raise ValueError("Geometry requires indexed SVG bounds")
         draw = {"bounds": bounds}
+        if station := node.get("data-rail-station"):
+            draw.update(station_tags[int(station)])
         fill = node.get("fill")
         if fill and fill.startswith("RAIL_LABEL_"):
             draw["label"] = int(fill.removeprefix("RAIL_LABEL_"))
@@ -519,6 +683,17 @@ def write_map_geometry(template, output):
         else:
             raise ValueError(f"Unsupported map element: {node.tag}")
         draws.append(draw)
+
+    def path_key(draw):
+        return draw.get("path"), tuple(draw.get("matrix", ()))
+
+    # Double-line styles carry a white inset using the same path as the track.
+    track_lines = {path_key(draw): draw["line"] for draw in draws if "line" in draw}
+    for draw in draws:
+        if "line" not in draw and draw.get("stroke", {}).get("color") == 0xFFFFFF:
+            if line := track_lines.get(path_key(draw)):
+                draw["line"] = line
+                draw["trackInset"] = True
 
     output.write_text(json.dumps({"glyphs": glyphs, "draws": draws}, separators=(",", ":")) + "\n")
 
@@ -564,13 +739,16 @@ def main():
                 candidates = anchors.get(label.removesuffix("station"))
             if candidates and (match := graph.nearest(candidates)):
                 index, point = match
-                matched[stop_id] = index
+                matched[stop_id] = graph.station_track_nodes(index, tap_anchors.get(alias or label, ()))
                 position = tuple(round(value, 1) for value in point)
                 stations.setdefault(position, {}).setdefault(stop_id, name)
                 for target in tap_anchors.get(alias or label, ()):
                     if math.dist(point, target) <= 25:
                         station_targets[position].add(tuple(round(value, 1) for value in target))
         pairs = {tuple(sorted((a, b))) for route in routes for a, b in zip(route, route[1:]) if a != b}
+        night_pairs = night.get(line, set())
+        night_stops = {stop for pair in night_pairs for stop in pair}
+        day_only_stations = [nodes for stop, nodes in matched.items() if stop not in night_stops]
         count = 0
         missing = set()
         disconnected = []
@@ -578,14 +756,21 @@ def main():
             if a not in matched or b not in matched:
                 missing.update(catalogue["stops"][stop]["name"] for stop in (a,b) if stop not in matched)
                 continue
-            points = graph.path(matched[a], matched[b])
+            points = graph.path_between_stations(a, b, matched)
             if len(points) < 2:
                 disconnected.append((catalogue["stops"][a]["name"], catalogue["stops"][b]["name"]))
                 continue
             count += 1
+            forward, returning = (a, b) in night_pairs, (b, a) in night_pairs
+            # TfL can join different branches into one ordered route in a single
+            # direction. Do not use that shortcut to open a daytime-only track.
+            night_service = (forward and returning) or (
+                (forward or returning)
+                and not any(graph.path_passes_station(points, nodes) for nodes in day_only_stations)
+            )
             edges.append({
                 "line": line, "a": a, "b": b,
-                "night": section(a, b) in night.get(line, ()),
+                "night": night_service,
                 "points": [round(value, 1) for point in points for value in point],
             })
         print(f"{line}: {len(matched)} stops, {count}/{len(pairs)} sections, {sum(e['night'] for e in edges if e['line']==line)} night; unmatched: {', '.join(sorted(missing))}")
@@ -617,10 +802,10 @@ def main():
     cairosvg.svg2png(bytestring=ET.tostring(root), write_to=str(drawable / "london_rail_map_preview.png"),
                      output_width=2500, output_height=1320, background_color="white")
     labels, entries = label_tokens(root, stations)
-    template = map_template(root, labels)
+    template, station_tags = map_template(root, labels, stations, edges)
     indexed_map = index_map_regions(template)
-    (files / "map.svg").write_bytes(indexed_map)
-    write_map_geometry(indexed_map, files / "geometry.json")
+    (files / "map.svg").write_bytes(re.sub(rb' data-rail-station="\d+"', b"", indexed_map))
+    write_map_geometry(indexed_map, files / "geometry.json", station_tags)
     write_central_preview(template, drawable / "london_rail_map_central.png")
     (files / "index.json").write_text(json.dumps({
         "stations": center_station_markers(root, [

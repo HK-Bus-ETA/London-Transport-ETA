@@ -547,6 +547,21 @@ fun RouteStopETAElement(key: String, route: StopIndexedRouteSearchResultEntry, e
                         colorFilter = ColorFilter.tint(etaColor(instance.context).forGlance())
                     )
                 }
+            } else if (eta.firstLine.shortText.isScheduled) {
+                for (index in 1..3) {
+                    val entry = eta[index]
+                    if (!entry.shortText.isScheduled) continue
+                    val value = eta.getResolvedText(index, Shared.etaDisplayMode, instance).string.trim()
+                    Text(
+                        text = value,
+                        maxLines = 1,
+                        style = TextDefaults.defaultTextStyle.copy(
+                            fontSize = 10F.sp,
+                            color = widgetTextColor(etaColor(instance.context), instance.context),
+                            textAlign = TextAlign.End
+                        )
+                    )
+                }
             } else {
                 when (Shared.etaDisplayMode) {
                     ETADisplayMode.COUNTDOWN -> {

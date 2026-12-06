@@ -108,7 +108,7 @@ fun Operator.getDisplayName(routeNumber: String, language: String, elseName: Str
 
 fun Operator.getDisplayFormattedName(routeNumber: String, language: String, elseName: FormattedText = "???".asFormattedText(), elseColor: Long = 0xFFFFFFFF): FormattedText {
     if (!isLondonTransport) return elseName
-    val name = displayName
+    val name = if (this === Operator.RAIL_REPLACEMENT_BUS) modeLabel else displayName
     return name.asFormattedText(Colored(getColor(routeNumber, elseColor)))
 }
 

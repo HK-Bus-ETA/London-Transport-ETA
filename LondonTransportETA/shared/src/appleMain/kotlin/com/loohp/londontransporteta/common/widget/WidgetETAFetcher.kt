@@ -38,6 +38,9 @@ data class WidgetETAResult(
 )
 
 fun getEtaWidget(stopId: String, stopIndex: Int, co: Operator, route: Route, precomputedData: WidgetPrecomputedData): WidgetETAResult = runBlocking {
+    if (co === Operator.RAIL_REPLACEMENT_BUS) {
+        return@runBlocking WidgetETAResult(emptyList(), false)
+    }
     try {
         val direction = route.idBound(co).substringBefore(':')
         val arrivals = if (co.isTrain) {

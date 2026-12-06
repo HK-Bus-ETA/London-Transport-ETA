@@ -88,6 +88,7 @@ class ListRoutesActivity : ComponentActivity() {
         val listType = intent.extras!!.getString("listType")?.let { RouteListType.valueOf(it) }?: RouteListType.NORMAL
         val showEta = intent.extras!!.getBoolean("showEta", false)
         val showCircularOrigin = intent.extras!!.getBoolean("showCircularOrigin", false)
+        val replacementBusesLast = intent.extras!!.getBoolean("replacementBusesLast", false)
         val recentSort = RecentSortMode.entries[intent.extras!!.getInt("recentSort", RecentSortMode.DISABLED.ordinal)]
         val proximitySortOrigin = intent.extras!!.getDoubleArray("proximitySortOrigin")?.toCoordinates()
         val allowAmbient = intent.extras!!.getBoolean("allowAmbient", false)
@@ -104,7 +105,8 @@ class ListRoutesActivity : ComponentActivity() {
                     showEta = showEta,
                     showCircularOrigin = showCircularOrigin,
                     recentSort = recentSort,
-                    proximitySortOrigin = proximitySortOrigin
+                    proximitySortOrigin = proximitySortOrigin,
+                    replacementBusesLast = replacementBusesLast
                 ) { isAdd, key, task ->
                     sync.execute {
                         if (isAdd) {

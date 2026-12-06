@@ -100,6 +100,7 @@ import com.loohp.londontransporteta.common.utils.createTimetable
 import com.loohp.londontransporteta.common.utils.currentBranchStatus
 import com.loohp.londontransporteta.common.utils.currentEpochSeconds
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
+import com.loohp.londontransporteta.common.utils.londonTimeZone
 import com.loohp.londontransporteta.common.utils.currentTimeMillis
 import com.loohp.londontransporteta.common.utils.decodeFromStringReadChannel
 import com.loohp.londontransporteta.common.utils.editDistance
@@ -121,6 +122,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -135,7 +137,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -1335,7 +1340,7 @@ class Registry {
                         branchId = lists.first().branchedList.branchId,
                         conflictResolve = { a, b -> if (a.serviceType > b.serviceType) b else a },
                         equalityPredicate = { (a, _, aRoute), (b, _, bRoute) ->
-                            val sameStation = !co.isRail && stopList[a]?.name == stopList[b]?.name
+                            val sameStation = !co.isRail && co !== Operator.RAIL_REPLACEMENT_BUS && stopList[a]?.name == stopList[b]?.name
                             (a == b || (sameStation && stopBranches[a].orEmpty().intersect(stopBranches[b].orEmpty()).isEmpty())).apply {
                                 if (this) {
                                     mergedStopIds.getOrPut(a) { mutableMapOf() }.apply {
@@ -1492,6 +1497,12 @@ class Registry {
                     )
                 }
             }
+            if (co === Operator.RAIL_REPLACEMENT_BUS) {
+                val paths = getRouteKey(route)?.let {
+                    LondonBusWaypoints.getReplacementBusPaths(context.londonCatalogueBaseUrl, it, locations)
+                }
+                return@async RouteWaypoints(routeNumber, co, stopIds, stops, paths ?: listOf(locations), paths != null)
+            }
             val path = LondonBusWaypoints.get(routeNumber, bound.substringBefore(':'), locations)
             RouteWaypoints(routeNumber, co, stopIds, stops, listOf(path ?: locations), path != null)
         }
@@ -1518,7 +1529,7 @@ class Registry {
     class NextBusPositionQueryTask(task: suspend () -> NextBusPosition?): QueryTask<NextBusPosition?>(null, task)
 
     fun findNextBusPosition(stopId: String, stopIndex: Int, co: Operator, route: Route, stopsList: List<StopData>, context: AppContext, options: EtaQueryOptions? = null): NextBusPositionQueryTask {
-        if (!co.isBus) return NextBusPositionQueryTask { null }
+        if (!co.isBus || co === Operator.RAIL_REPLACEMENT_BUS) return NextBusPositionQueryTask { null }
         val startingIndex = stopsList
             .indexesOf { it.stopId == stopId }
             .minByOrNull { (it - stopIndex).absoluteValue }
@@ -1592,13 +1603,108 @@ class Registry {
                     co === Operator.BUSES && it.routeNumber == route.routeNumber &&
                         it.idBound(co) == route.idBound(co) && stopId in it.stops[co].orEmpty()
                 } ?: route
-                etaQueryLondon(stopId, stopIndex, co, branch)
+                if (co === Operator.RAIL_REPLACEMENT_BUS) {
+                    etaQueryReplacementBus(stopId, stopIndex, route)
+                } else {
+                    etaQueryLondon(stopId, stopIndex, co, branch)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 e.printStackTrace()
                 val restrictionType = if (context is AppActiveContext) BackgroundRestrictionType.NONE else context.currentBackgroundRestrictions()
                 ETAQueryResult.connectionError(restrictionType, co)
             }
         }
+    }
+
+    private fun replacementBranches(route: Route): List<Route> {
+        val co = Operator.RAIL_REPLACEMENT_BUS
+        return getAllBranchRoutes(route.routeNumber, route.idBound(co), co).ifEmpty { listOf(route) }
+    }
+
+    fun replacementBusOperatingDays(route: Route): String? {
+        val co = Operator.RAIL_REPLACEMENT_BUS
+        if (co !in route.co) return null
+        val now = currentLocalDateTime()
+        val today = now.date.toString()
+        val yesterday = LocalDate.fromEpochDays(now.date.toEpochDays() - 1).toString()
+        val overnightMinute = 1440 + now.hour * 60 + now.minute
+        val dates = replacementBranches(route)
+            .flatMap { branch ->
+                branch.replacementTimetable.entries.filter { (day, stops) ->
+                    day >= today || (day == yesterday && stops.any { times -> times.any { it >= overnightMinute } })
+                }.map { it.key }
+            }
+            .distinct().sorted().map(LocalDate::parse)
+        if (dates.isEmpty()) return "No upcoming service"
+        val labels = dates.take(3).joinToString(", ", transform = ::replacementBusDateLabel)
+        return if (dates.size > 3) "$labels +${dates.size - 3} more" else labels
+    }
+
+    fun replacementBusTimetable(route: Route, rowIndex: Int, stopId: String): List<LondonBusTimetables.Schedule> {
+        val co = Operator.RAIL_REPLACEMENT_BUS
+        val bound = route.idBound(co)
+        return cache("replacementBusTimetable", DATA?.catalogueVersion, route.routeNumber, bound, rowIndex, stopId) {
+            val rows = getAllStops(route.routeNumber, bound, co)
+            val timesByDay = mutableMapOf<String, MutableSet<Int>>()
+            for (branch in replacementBranches(route)) {
+                val stops = branch.stops[co].orEmpty()
+                val branchRows = rows.indices.filter { branch in rows[it].branchIds }
+                val index = branchRows.indexOf(rowIndex).takeIf {
+                    branchRows.size == stops.size && stops.getOrNull(it) == stopId
+                } ?: stops.indices.singleOrNull { stops[it] == stopId } ?: continue
+
+                for ((day, departures) in branch.replacementTimetable) {
+                    timesByDay.getOrPut(day) { mutableSetOf() }.addAll(departures.getOrNull(index).orEmpty())
+                }
+            }
+            timesByDay.entries.sortedBy { it.key }.map { (day, times) ->
+                val date = LocalDate.parse(day)
+                LondonBusTimetables.Schedule(replacementBusDateLabel(date), times.sorted(), emptyList(), date)
+            }
+        }
+    }
+
+    private suspend fun etaQueryReplacementBus(stopId: String, stopIndex: Int, route: Route): ETAQueryResult {
+        val co = Operator.RAIL_REPLACEMENT_BUS
+        val branches = replacementBranches(route)
+        val timetable = replacementBusTimetable(route, stopIndex - 1, stopId)
+        val now = currentEpochSeconds
+        val today = currentLocalDateTime().date.toEpochDays()
+        val horizon = 120 * 60L
+        val scheduled = timetable.asSequence().flatMap { schedule ->
+            val day = schedule.operatingDate?.toEpochDays()
+            if (day == null || day !in (today - 1)..(today + 1)) emptySequence() else {
+                schedule.departures.asSequence().map { time ->
+                    val date = LocalDate.fromEpochDays(day + time / 1440)
+                    LocalDateTime(date, LocalTime(time / 60 % 24, time % 60)).toInstant(londonTimeZone).epochSeconds
+                }
+            }
+        }.filter { it - now in -horizon..horizon }.distinct().sorted().toList()
+        val direction = route.idBound(co).substringBefore(':')
+        val line = branches.mapNotNull { it.replacementLiveLine }.distinct().singleOrNull()
+        val predictions = if (line == null || scheduled.isEmpty()) emptyList() else {
+            try {
+                withTimeoutOrNull(4_000L) {
+                    LondonBusData.getBusArrivals(line, stopId, direction, stopIndex, londonBusStopPasses(route, co)[stopId].orEmpty())
+                }.orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        if (predictions.isNotEmpty()) {
+            return ETAQueryResult.result(false, co, predictions.mapIndexed { index, prediction ->
+                index + 1 to formatLondonBusArrival(prediction, route, stopIndex, now, co)
+            }.toMap())
+        }
+
+        val lines = scheduled.asSequence().dropWhile { it < now }.take(4)
+            .mapIndexed { index, time -> index + 1 to formatLondonBusTime(route.routeNumber, time, now, scheduled = true) }
+            .toMap()
+        return ETAQueryResult.result(false, co, lines.ifEmpty { mapOf(1 to ETALineEntry.textEntry("No upcoming scheduled departures")) })
     }
 
     private suspend fun etaQueryLondon(stopId: String, stopIndex: Int, co: Operator, route: Route): ETAQueryResult {
@@ -1659,10 +1765,9 @@ class Registry {
         return ETAQueryResult.result(false, co, lines.ifEmpty { mapOf(1 to ETALineEntry.textEntry("No live arrivals")) })
     }
 
-    private fun londonBusStopPasses(route: Route): Map<String, List<LondonBusData.BusStopPass>> {
-        val co = Operator.BUSES
+    private fun londonBusStopPasses(route: Route, co: Operator = Operator.BUSES): Map<String, List<LondonBusData.BusStopPass>> {
         val bound = route.idBound(co)
-        return cache("londonBusStopPasses", DATA?.catalogueVersion, route.routeNumber, bound) {
+        return cache("londonBusStopPasses", DATA?.catalogueVersion, route.routeNumber, bound, co) {
             val branches = getAllBranchRoutes(route.routeNumber, bound, co)
             val repeatedStops = branches.flatMapTo(mutableSetOf()) { branch ->
                 val seen = mutableSetOf<String>()
@@ -1728,9 +1833,10 @@ class Registry {
         prediction: LondonBusData.Arrival,
         route: Route,
         stopIndex: Int,
-        now: Long
+        now: Long,
+        co: Operator = Operator.BUSES
     ): ETALineEntry {
-        val stops = route.stops[Operator.BUSES].orEmpty()
+        val stops = route.stops[co].orEmpty()
         val terminal = stops.lastOrNull()
         val boardingIndex = (stopIndex - 1).takeIf { stops.getOrNull(it) == prediction.stopId }
             ?: stops.lastIndexOf(prediction.stopId)
@@ -1754,19 +1860,31 @@ class Registry {
             destinationId != terminal && destination.isNotBlank() && !normalHeadsign -> destination
             else -> ""
         }
-        val minutes = (prediction.expectedArrival - now).coerceAtLeast(0) / 60.0
+        return formatLondonBusTime(route.routeNumber, prediction.expectedArrival, now, remark, terminatesEarly)
+    }
+
+    private fun formatLondonBusTime(
+        routeNumber: String,
+        expectedArrival: Long,
+        now: Long,
+        remark: String = "",
+        terminatesEarly: Boolean = false,
+        scheduled: Boolean = false
+    ): ETALineEntry {
+        val minutes = (expectedArrival - now).coerceAtLeast(0) / 60.0
         val rounded = minutes.roundToInt().toLong()
-        val minuteText = if (rounded == 0L) "-" else rounded.toString()
+        val minuteText = if (rounded == 0L && !scheduled) "-" else rounded.toString()
         val unit = minuteUnit(rounded)
         val time = buildFormattedString {
             append(minuteText, BoldStyle)
             append(" $unit", SmallSize)
         }
-        val formattedRemark = if (remark.isEmpty()) "".asFormattedText() else " ($remark)".asFormattedText(SmallSize)
+        val label = if (scheduled) "Scheduled" else remark
+        val formattedRemark = if (label.isEmpty()) "".asFormattedText() else " ($label)".asFormattedText(SmallSize)
         return ETALineEntry.etaEntry(
             ETALineEntryText.bus(time, formattedRemark),
-            ETAShortText(minuteText, unit, special = terminatesEarly),
-            route.routeNumber, minutes, rounded
+            ETAShortText(if (terminatesEarly) "*$minuteText" else minuteText, unit, isScheduled = scheduled),
+            emptyList(), routeNumber, minutes, rounded, expectedArrivalEpochSeconds = expectedArrival.takeIf { scheduled }
         )
     }
 
@@ -2044,16 +2162,12 @@ class Registry {
     @Immutable
     data class ETAShortText(
         val first: String,
-        val second: String
+        val second: String,
+        val isScheduled: Boolean = false
     ) {
         companion object {
             val EMPTY = ETAShortText("", "")
         }
-        constructor(
-            first: String,
-            second: String,
-            special: Boolean
-        ): this(if (special) "*$first" else first, second)
     }
 
     @Immutable

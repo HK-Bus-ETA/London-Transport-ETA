@@ -117,7 +117,8 @@ fun List<StopIndexedRouteSearchResultEntry>.bySortModes(
     recentSortMode: RecentSortMode,
     includeFavouritesInRecent: Boolean,
     prioritizeWithTimetable: Boolean,
-    proximitySortOrigin: Coordinates? = null
+    proximitySortOrigin: Coordinates? = null,
+    replacementBusesLast: Boolean = false
 ): Map<RouteSortMode, List<StopIndexedRouteSearchResultEntry>> {
     val registry = Registry.getInstance(context)
     val activeRoutes = if (prioritizeWithTimetable) {
@@ -190,6 +191,12 @@ fun List<StopIndexedRouteSearchResultEntry>.bySortModes(
                     proximitySortOrigin.distance(location)
                 }))
             }
+        }
+    }.let { modes ->
+        if (replacementBusesLast) {
+            modes.mapValues { (_, routes) -> routes.sortedBy { it.co === Operator.RAIL_REPLACEMENT_BUS } }
+        } else {
+            modes
         }
     }
 }

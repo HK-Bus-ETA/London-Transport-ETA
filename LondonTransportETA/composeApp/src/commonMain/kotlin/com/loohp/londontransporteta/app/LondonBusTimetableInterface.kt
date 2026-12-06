@@ -77,6 +77,7 @@ import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.platformLocalContentColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 private sealed interface TimetableLoad {
     data object Loading : TimetableLoad
@@ -107,6 +108,7 @@ fun LondonBusTimetableInterface(
     stops: List<StopData>,
     selectedIndex: Int,
     visible: Boolean,
+    replacementSchedules: List<Schedule>? = null,
     onStopSelected: (Int) -> Unit
 ) {
     if (stops.isEmpty()) return
@@ -123,7 +125,7 @@ fun LondonBusTimetableInterface(
     var state by remember(routeNumber, direction, index, pairs) { mutableStateOf<TimetableLoad>(TimetableLoad.Loading) }
 
     LaunchedEffect(visible, routeNumber, direction, index, pairs, attempt) {
-        if (!visible || pairs.isEmpty() || state is TimetableLoad.Loaded) return@LaunchedEffect
+        if (replacementSchedules != null || !visible || pairs.isEmpty() || state is TimetableLoad.Loaded) return@LaunchedEffect
         state = TimetableLoad.Loading
         try {
             state = TimetableLoad.Loaded(LondonBusTimetables.get(routeNumber, pairs, direction))
@@ -142,7 +144,16 @@ fun LondonBusTimetableInterface(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TimetableDropdown("Stop", stopLabels, index, onSelect = onStopSelected)
-        if (pairs.isEmpty()) {
+        if (replacementSchedules != null) {
+            PlatformText(text = Operator.RAIL_REPLACEMENT_BUS.displayName, fontSize = 13.sp)
+            if (replacementSchedules.isEmpty()) {
+                PlatformText(text = "No replacement bus timetable at this stop.")
+            } else {
+                key(routeNumber, direction, index) {
+                    ScheduledDepartures(replacementSchedules, chosenDay, Modifier.weight(1F)) { chosenDay = it }
+                }
+            }
+        } else if (pairs.isEmpty()) {
             PlatformText(text = "This is the last stop. There are no onward departures.")
         } else {
             when (val load = state) {
@@ -247,14 +258,17 @@ private fun scheduleIncludesDay(name: String, day: DayOfWeek): Boolean {
 
 private data class CurrentEntry(val scheduleIndex: Int, val minute: Int, val minutesUntilDeparture: Int)
 
-private fun findCurrentEntry(schedules: List<Schedule>, day: DayOfWeek, minute: Int): CurrentEntry? {
-    val previousDay = DayOfWeek.entries[(day.ordinal + 6) % 7]
+private fun Schedule.runsOn(date: LocalDate): Boolean =
+    operatingDate?.let { it == date } ?: scheduleIncludesDay(name, date.dayOfWeek)
+
+private fun findCurrentEntry(schedules: List<Schedule>, day: LocalDate, minute: Int): CurrentEntry? {
+    val previousDay = LocalDate.fromEpochDays(day.toEpochDays() - 1)
     return schedules.flatMapIndexed { index, schedule ->
         buildList {
-            if (scheduleIncludesDay(schedule.name, previousDay)) {
+            if (schedule.runsOn(previousDay)) {
                 schedule.currentEntry(index, minute + 1440)?.let(::add)
             }
-            if (scheduleIncludesDay(schedule.name, day)) {
+            if (schedule.runsOn(day)) {
                 schedule.currentEntry(index, minute)?.let(::add)
             }
         }
@@ -279,13 +293,16 @@ private fun ScheduledDepartures(
 ) {
     val now by currentMinuteState.collectAsStateMultiplatform()
     val minute = now.hour * 60 + now.minute
-    val today = now.date.dayOfWeek
+    val today = now.date
     val current = remember(schedules, today, minute) { findCurrentEntry(schedules, today, minute) }
-    val defaultDay = schedules.indexOfFirst { scheduleIncludesDay(it.name, today) }
+    val defaultDay = schedules.indexOfFirst { it.runsOn(today) }
+    val nextDatedDay = schedules.indexOfFirst { it.operatingDate?.let { day -> day > today } == true }
     val preferredIndex = schedules.indexOfFirst { it.name == chosenDay }
     val selected = preferredIndex.takeIf { it >= 0 }
         ?: current?.scheduleIndex
-        ?: defaultDay.coerceAtLeast(0)
+        ?: defaultDay.takeIf { it >= 0 }
+        ?: nextDatedDay.takeIf { it >= 0 }
+        ?: 0
     val schedule = schedules[selected]
     val highlighted = current?.takeIf { it.scheduleIndex == selected }?.minute
     val rows = remember(schedule) { schedule.displayRows() }

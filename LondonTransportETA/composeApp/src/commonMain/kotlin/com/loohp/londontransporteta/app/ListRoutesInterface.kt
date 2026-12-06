@@ -165,6 +165,7 @@ import com.loohp.londontransporteta.common.objects.getSpecialRouteAlerts
 import com.loohp.londontransporteta.common.objects.idBound
 import com.loohp.londontransporteta.common.objects.identifyGeneralDirections
 import com.loohp.londontransporteta.common.objects.isBus
+import com.loohp.londontransporteta.common.objects.isLondonTransport
 import com.loohp.londontransporteta.common.objects.isCircular
 import com.loohp.londontransporteta.common.objects.isDefault
 import com.loohp.londontransporteta.common.objects.prependTo
@@ -309,6 +310,7 @@ fun ListRoutesInterface(
     reorderable: (suspend CoroutineScope.(LazyListItemInfo, LazyListItemInfo) -> Unit)? = null,
     onPullToRefresh: (suspend () -> Unit)? = null,
     pipModeListName: LocalizedFormattedText? = null,
+    replacementBusesLast: Boolean = false
 ) {
     val routeSortPreferenceProvider by remember(listType, recentSort, proximitySortOrigin) { derivedStateOf { {
         if (recentSort.forcedMode) {
@@ -447,6 +449,7 @@ fun ListRoutesInterface(
                                     recentSort = recentSort,
                                     proximitySortOrigin = proximitySortOrigin,
                                     maintainScrollPosition = maintainScrollPosition,
+                                    replacementBusesLast = replacementBusesLast,
                                     bottomExtraSpace = bottomExtraSpace,
                                     reorderable = reorderable,
                                     activeSortModeState = activeSortModeState,
@@ -826,6 +829,7 @@ fun ListRouteInterfaceInternal(
     recentSort: RecentSortMode,
     proximitySortOrigin: Coordinates?,
     maintainScrollPosition: Boolean,
+    replacementBusesLast: Boolean,
     bottomExtraSpace: Dp,
     reorderable: (suspend CoroutineScope.(LazyListItemInfo, LazyListItemInfo) -> Unit)?,
     activeSortModeState: MutableState<RouteSortPreference>,
@@ -844,12 +848,12 @@ fun ListRouteInterfaceInternal(
 
     var filterDirections by filterDirectionsState
     var activeSortMode by activeSortModeState
-    val sortedByModeProvider = { routes.bySortModes(instance, recentSort, listType != RouteListType.RECENT, activeSortMode.filterTimetableActive, proximitySortOrigin).asImmutableMap() }
+    val sortedByModeProvider = { routes.bySortModes(instance, recentSort, listType != RouteListType.RECENT, activeSortMode.filterTimetableActive, proximitySortOrigin, replacementBusesLast).asImmutableMap() }
     var sortedByMode by remember { mutableStateOf(sortedByModeProvider.invoke()) }
     val sortedResults by remember { derivedStateOf { (sortedByMode[activeSortMode.routeSortMode]?: routes).asImmutableList() } }
     var init by remember { mutableStateOf(false) }
 
-    LaunchedEffect (routes, lastLookupRoutes, listType, proximitySortOrigin, activeSortMode.filterTimetableActive) {
+    LaunchedEffect (routes, lastLookupRoutes, listType, proximitySortOrigin, activeSortMode.filterTimetableActive, replacementBusesLast) {
         delay(100.milliseconds)
         CoroutineScope(Dispatchers.IO).launch {
             val sorted = sortedByModeProvider.invoke()
@@ -1127,7 +1131,9 @@ fun RouteRow(
     val localContentColor = LocalContentColor.current
     var isNightRoute by remember { mutableStateOf(false) }
     val londonBadge = rememberLondonBusRouteBadge(route.route!!, co, instance)
-    val secondLine = remember(route, co, routeNumber, dest, secondLineCoColor, listType, localContentColor, strike) { buildList {
+    val operatingDays = Registry.getInstance(instance).replacementBusOperatingDays(route.route!!)
+    val secondLine = remember(route, co, routeNumber, dest, secondLineCoColor, listType, localContentColor, strike, operatingDays) { buildList {
+        operatingDays?.let { add(it.asAnnotatedString(SpanStyle(color = secondLineCoColor))) }
         if (listType == RouteListType.RECENT) {
             add(instance.formatDateTime((Shared.findLookupRouteTime(route.routeKey)?: 0).toLocalDateTime(), true).asAnnotatedString(SpanStyle(color = localContentColor.adjustAlpha(0.6F))))
         }
@@ -1170,7 +1176,7 @@ fun RouteRow(
     }
     LaunchedEffect (route, routeNumber, co) {
         CoroutineScope(Dispatchers.IO).launch {
-            val nightRoute = co != Operator.BUSES && co.isBus && calculateServiceTimeCategory(routeNumber, co) {
+            val nightRoute = !co.isLondonTransport && co.isBus && calculateServiceTimeCategory(routeNumber, co) {
                 Registry.getInstance(instance)
                     .getAllBranchRoutes(routeNumber, route.route!!.idBound(co), co)
                     .createTimetable(instance, false).getServiceTimeCategory()
@@ -1798,8 +1804,24 @@ fun ETAElement(
                     )
                 }
             } else {
-                val (text, lineHeight) = when (Shared.etaDisplayMode) {
-                    ETADisplayMode.COUNTDOWN -> {
+                val (text, lineHeight) = when {
+                    eta.firstLine.shortText.isScheduled -> buildAnnotatedString {
+                        for (index in 1..3) {
+                            val entry = eta[index]
+                            if (!entry.shortText.isScheduled) continue
+                            if (index > 1) append("\n")
+                            val mode = Shared.etaDisplayMode
+                            if (mode != ETADisplayMode.COUNTDOWN) {
+                                append(eta.getResolvedText(index, mode, instance).resolvedClockTime.string.trim())
+                            }
+                            if (mode == ETADisplayMode.CLOCK_TIME_WITH_COUNTDOWN) append("  ")
+                            if (mode != ETADisplayMode.CLOCK_TIME) {
+                                append("${entry.shortText.first} ${entry.shortText.second}")
+                            }
+                            append(" (Scheduled)", SpanStyle(fontSize = 10.sp * etaTextScale))
+                        }
+                    } to 1.3F.em
+                    Shared.etaDisplayMode == ETADisplayMode.COUNTDOWN -> {
                         val (text1, text2) = eta.firstLine.shortText
                         buildAnnotatedString {
                             append(text1, SpanStyle(fontSize = 27.sp * etaTextScale, color = etaColor))
@@ -1818,7 +1840,7 @@ fun ETAElement(
                             }
                         } to 1.1F.em
                     }
-                    ETADisplayMode.CLOCK_TIME -> {
+                    Shared.etaDisplayMode == ETADisplayMode.CLOCK_TIME -> {
                         val text1 = eta.getResolvedText(1, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
                         buildAnnotatedString {
                             append(text1, SpanStyle(fontSize = 20.sp * etaTextScale, color = etaColor, fontWeight = FontWeight.Bold))
@@ -1831,7 +1853,7 @@ fun ETAElement(
                             }
                         } to 1.4F.em
                     }
-                    ETADisplayMode.CLOCK_TIME_WITH_COUNTDOWN -> {
+                    else -> {
                         val text1 = eta.getResolvedText(1, Shared.etaDisplayMode, instance).resolvedClockTime.string.trim()
                         val (text2, text3) = eta.firstLine.shortText
                         buildAnnotatedString {

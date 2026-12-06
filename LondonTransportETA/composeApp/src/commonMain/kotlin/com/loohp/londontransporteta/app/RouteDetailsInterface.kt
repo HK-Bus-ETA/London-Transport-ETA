@@ -278,6 +278,9 @@ fun listStopsTabItem(co: Operator): List<ListStopsTabItem> {
         co === Operator.BUSES -> busListStopsTabItem.filter {
             it.type in setOf(StopsTabItemType.STOPS, StopsTabItemType.TIMES, StopsTabItemType.TIMETABLE, StopsTabItemType.NOTICES)
         }
+        co === Operator.RAIL_REPLACEMENT_BUS -> busListStopsTabItem.filter {
+            it.type == StopsTabItemType.STOPS || it.type == StopsTabItemType.TIMETABLE
+        }
         co.isRail -> {
             val supportsTimes = co.hasTfLTimetable
             busListStopsTabItem.filter {
@@ -387,7 +390,7 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
     }
     LaunchedEffect (route, routeNumber, co) {
         CoroutineScope(Dispatchers.IO).launch {
-            val nightRoute = co != Operator.BUSES && co.isBus && calculateServiceTimeCategory(routeNumber, co) {
+            val nightRoute = !co.isLondonTransport && co.isBus && calculateServiceTimeCategory(routeNumber, co) {
                 Registry.getInstance(instance)
                     .getAllBranchRoutes(routeNumber, route.route!!.idBound(co), co)
                     .createTimetable(instance, false).getServiceTimeCategory()
@@ -756,13 +759,20 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
                         retry = if (noticesFailed) ({ noticeAttempt++ }) else null
                     )
                     StopsTabItemType.TIMETABLE -> {
-                        if (co == Operator.BUSES) {
+                        if (co == Operator.BUSES || co === Operator.RAIL_REPLACEMENT_BUS) {
+                            val replacementSchedules = if (co === Operator.RAIL_REPLACEMENT_BUS) {
+                                val stopIndex = (selectedStop.intValue - 1).coerceIn(0, allStops.lastIndex.coerceAtLeast(0))
+                                allStops.getOrNull(stopIndex)?.let {
+                                    Registry.getInstance(instance).replacementBusTimetable(route.route!!, stopIndex, it.stopId)
+                                }.orEmpty()
+                            } else null
                             LondonBusTimetableInterface(
                                 routeNumber = routeNumber,
                                 direction = bound,
                                 stops = allStops,
                                 selectedIndex = selectedStop.intValue - 1,
                                 visible = pagerState.currentPage == it,
+                                replacementSchedules = replacementSchedules,
                                 onStopSelected = { index ->
                                     timetableStopSelected = true
                                     selectedStop.intValue = index + 1

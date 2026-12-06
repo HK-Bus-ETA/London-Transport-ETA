@@ -159,7 +159,7 @@ enum class OperatorCategory(
     val displayName: (String) -> String
 ) {
     BUS(
-        operators = setOf(Operator.BUSES),
+        operators = setOf(Operator.BUSES, Operator.RAIL_REPLACEMENT_BUS),
         displayName = { "Bus" }
     ),
     RAIL(
@@ -172,7 +172,7 @@ enum class OperatorCategory(
     );
 
     fun matches(operator: Operator): Boolean = when (this) {
-        RAIL -> operator.isRail && operator != Operator.TRAM
+        RAIL -> Shared.matchesLondonRailSearch(operator)
         TRAM -> operator == Operator.TRAM
         else -> operator in operators
     }
@@ -395,7 +395,8 @@ fun SearchInterface(instance: AppActiveContext, visible: Boolean, isChangingPage
                         proximitySortOrigin = proximitySortOrigin,
                         showEmptyText = showEmptyText,
                         visible = visible,
-                        maintainScrollPosition = false
+                        maintainScrollPosition = false,
+                        replacementBusesLast = OperatorCategory.RAIL in state.categories && OperatorCategory.BUS !in state.categories
                     )
                     PlatformFloatingActionButton(
                         modifier = Modifier

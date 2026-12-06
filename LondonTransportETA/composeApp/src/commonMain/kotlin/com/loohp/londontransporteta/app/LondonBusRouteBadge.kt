@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class LondonBusRouteBadge(val background: Color, val foreground: Color) {
+    REPLACEMENT(Color(0xFFFFB000), Color(0xFF1A1A1A)),
     NIGHT(Color(0xFFD0E7F6), Color.Black),
     AROUND_THE_CLOCK(Color(0xFFFFF59B), Color.Black),
     SUPERLOOP(Color(0xFFDC241F), Color.White),
@@ -47,6 +48,7 @@ internal fun londonBusRouteBadge(routeNumber: String): LondonBusRouteBadge? = wh
 
 @Composable
 internal fun rememberLondonBusRouteBadge(route: Route, operator: Operator, context: AppContext): LondonBusRouteBadge? {
+    if (operator === Operator.RAIL_REPLACEMENT_BUS) return LondonBusRouteBadge.REPLACEMENT
     if (operator != Operator.BUSES) return null
     londonBusRouteBadge(route.routeNumber)?.let { return it }
     val badge = produceState<LondonBusRouteBadge?>(null, route, context) {

@@ -181,6 +181,7 @@ fun ListRouteMainElement(
     showCircularOrigin: Boolean,
     recentSort: RecentSortMode,
     proximitySortOrigin: Coordinates?,
+    replacementBusesLast: Boolean,
     schedule: (Boolean, String, (() -> Unit)?) -> Unit
 ) {
     LondonTransportETATheme {
@@ -221,7 +222,7 @@ fun ListRouteMainElement(
         } } }
         var activeSortMode by remember { mutableStateOf(routeSortPreferenceProvider.invoke()) }
 
-        val sortedByModeProvider = { filterRoutesProvider.invoke().bySortModes(instance, recentSort, listType != RouteListType.RECENT, activeSortMode.filterTimetableActive, proximitySortOrigin).asImmutableMap() }
+        val sortedByModeProvider = { filterRoutesProvider.invoke().bySortModes(instance, recentSort, listType != RouteListType.RECENT, activeSortMode.filterTimetableActive, proximitySortOrigin, replacementBusesLast).asImmutableMap() }
         var sortedByMode by remember { mutableStateOf(sortedByModeProvider.invoke()) }
         val sortedResults by remember { derivedStateOf { (sortedByMode[activeSortMode.routeSortMode]?: filterRoutesProvider.invoke()).asImmutableList() } }
 
@@ -549,7 +550,9 @@ fun LazyItemScope.RouteRow(
             .asContentAnnotatedString().annotatedString
     }
 
-    val secondLine = remember(route, co, routeNumberDisplay, rawColor, listType, strike) { buildImmutableList {
+    val operatingDays = Registry.getInstance(instance).replacementBusOperatingDays(route.route!!)
+    val secondLine = remember(route, co, routeNumberDisplay, rawColor, listType, strike, operatingDays) { buildImmutableList {
+        operatingDays?.let { add(it.asAnnotatedString()) }
         if (listType == RouteListType.RECENT) {
             add(instance.formatDateTime((Shared.findLookupRouteTime(route.routeKey)?: 0).toLocalDateTime(), true).asAnnotatedString())
         }
@@ -854,7 +857,12 @@ fun ETAElement(key: String, route: StopIndexedRouteSearchResultEntry, etaResults
                     fontSize = 16F.sp,
                     color = Color(0xFFAAC3D5),
                     lineHeight = lineHeight,
-                    text = text
+                    text = if (eta.firstLine.shortText.isScheduled) {
+                        buildAnnotatedString {
+                            append(text)
+                            append("\n(Scheduled)", SpanStyle(fontSize = 8F.scaledSize(instance).sp))
+                        }
+                    } else text
                 )
             }
         }

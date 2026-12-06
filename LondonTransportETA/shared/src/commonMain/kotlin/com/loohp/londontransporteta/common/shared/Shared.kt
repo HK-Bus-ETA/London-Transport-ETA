@@ -104,9 +104,10 @@ object Shared {
     const val TERMINATE_ALIGHT_REMINDER_ID = "/LondonTransportETA/TerminateAlightReminder"
     const val INVALIDATE_CACHE_ID = "/LondonTransportETA/InvalidateCache"
 
-    val LONDON_RAIL_ROUTE_FILTER: (Route) -> Boolean = { route ->
-        route.co.any { it.isRail && it != Operator.TRAM }
-    }
+    fun matchesLondonRailSearch(operator: Operator): Boolean =
+        operator === Operator.RAIL_REPLACEMENT_BUS || (operator.isRail && operator !== Operator.TRAM)
+
+    val LONDON_RAIL_ROUTE_FILTER: (Route) -> Boolean = { route -> route.co.any(::matchesLondonRailSearch) }
     val LONDON_TRAM_ROUTE_FILTER: (Route) -> Boolean = { route -> route.co.any { it == Operator.TRAM } }
 
     val RECENT_ROUTE_FILTER: (String, Route, Operator) -> Boolean = { k, _, _ -> lastLookupRoutes.value.any { it.routeKey == k } }
@@ -146,10 +147,16 @@ object Shared {
         }
     }
 
+    private fun Registry.ETALineEntry.etaClockTime(time: Long, context: AppContext): FormattedText {
+        val local = expectedArrivalEpochSeconds?.takeIf { shortText.isScheduled }?.let { (it * 1000L).toLocalDateTime() }
+            ?: (time.toLocalDateTime() + eta.toDuration(DurationUnit.MINUTES))
+        return context.formatTime(local).asFormattedText()
+    }
+
     fun Registry.ETAQueryResult?.getResolvedText(seq: Int, etaDisplayMode: ETADisplayMode, context: AppContext): Registry.ETALineEntryText {
         return this?.getLine(seq)?.let {
             if (etaDisplayMode.hasClockTime && it.etaRounded >= 0) {
-                it.text.withDisplayMode(context.formatTime(time.toLocalDateTime() + it.eta.toDuration(DurationUnit.MINUTES)).asFormattedText(), etaDisplayMode)
+                it.text.withDisplayMode(it.etaClockTime(time, context), etaDisplayMode)
             } else {
                 it.text
             }
@@ -163,7 +170,7 @@ object Shared {
     fun List<Registry.ETALineEntry>.getResolvedText(seq: Int, etaDisplayMode: ETADisplayMode, time: Long, context: AppContext): Registry.ETALineEntryText {
         return this.getOrNull(seq - 1)?.let {
             if (etaDisplayMode.hasClockTime && it.etaRounded >= 0) {
-                it.text.withDisplayMode(context.formatTime(time.toLocalDateTime() + it.eta.toDuration(DurationUnit.MINUTES)).asFormattedText(), etaDisplayMode)
+                it.text.withDisplayMode(it.etaClockTime(time, context), etaDisplayMode)
             } else {
                 it.text
             }
@@ -188,7 +195,7 @@ object Shared {
         return Triple(
             first = line.first,
             second = if (noRouteNumber) "".asFormattedText() else lineRoute!!,
-            third = line.second.text.let { if (etaDisplayMode.hasClockTime && line.second.etaRounded >= 0) it.withDisplayMode(context.formatTime(time.toLocalDateTime() + line.second.eta.toDuration(DurationUnit.MINUTES)).asFormattedText(), etaDisplayMode) else it },
+            third = line.second.text.let { if (etaDisplayMode.hasClockTime && line.second.etaRounded >= 0) it.withDisplayMode(line.second.etaClockTime(time, context), etaDisplayMode) else it },
         )
     }
 
@@ -204,7 +211,7 @@ object Shared {
                 this.allKeys.all { it.second.co.isTrain } ||
                 this.mergedCount <= 1
         return line.first to (if (noRouteNumber) "".asFormattedText() else "$lineRoute > ".asFormattedText(SmallSize))
-            .plus(line.second.text.let { if (etaDisplayMode.hasClockTime && line.second.etaRounded >= 0) it.withDisplayMode(context.formatTime(time.toLocalDateTime() + line.second.eta.toDuration(DurationUnit.MINUTES)).asFormattedText(), etaDisplayMode) else it })
+            .plus(line.second.text.let { if (etaDisplayMode.hasClockTime && line.second.etaRounded >= 0) it.withDisplayMode(line.second.etaClockTime(time, context), etaDisplayMode) else it })
     }
 
     private val pinnedItemsLock: Lock = Lock()
