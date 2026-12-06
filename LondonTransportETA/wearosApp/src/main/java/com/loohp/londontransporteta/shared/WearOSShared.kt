@@ -255,8 +255,6 @@ object WearOSShared {
             .build()
         val existingPolicy = time?.let { ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE }?: ExistingPeriodicWorkPolicy.KEEP
         val workManager = WorkManager.getInstance(context)
-        // Remove schedules created by earlier London test builds.
-        workManager.cancelUniqueWork("HK_BUS_ETA_BG_SERVICE")
         workManager.enqueueUniquePeriodicWork(DAILY_UPDATE_WORK_NAME, existingPolicy, updateRequest)
     }
 

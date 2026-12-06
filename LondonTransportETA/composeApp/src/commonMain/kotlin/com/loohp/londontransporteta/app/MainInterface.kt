@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,6 +64,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -318,21 +318,13 @@ private fun LoadingUpdatingElements(instance: AppActiveContext, photoCredit: Str
         }
     }
 
-    if (updating) {
-        UpdatingElements(instance, photoCredit)
-    } else {
-        LoadingElements(instance, photoCredit)
+    val checkingUpdate = state == Registry.State.UPDATE_CHECKING
+    val statusText = when {
+        updating -> "Updating..."
+        checkingUpdate -> "Checking for updates..."
+        state == Registry.State.READY || state == Registry.State.ERROR -> null
+        else -> "Loading..."
     }
-}
-
-@Composable
-private fun UpdatingElements(instance: AppActiveContext, photoCredit: String?) {
-    val currentProgress by remember { Registry.getInstanceNoUpdateCheck(instance).updatePercentageState }.collectAsStateMultiplatform()
-    val progressAnimation by animateFloatAsState(
-        targetValue = currentProgress,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "LoadingProgressAnimation"
-    )
 
     Column(
         modifier = Modifier
@@ -345,71 +337,62 @@ private fun UpdatingElements(instance: AppActiveContext, photoCredit: String?) {
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SplashPhotoCredit(photoCredit, Modifier.align(Alignment.End))
-        PlatformText(
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            color = Color.White,
-            fontSize = 22F.sp,
-            lineHeight = 1.1F.em,
-            text = "Updating..."
-        )
-        PlatformLinearProgressIndicator(
-            progress = { progressAnimation },
-            modifier = Modifier
-                .widthIn(max = 500.dp)
-                .fillMaxWidth(),
-            color = Color(0xFFF9DE09),
-            trackColor = Color(0xFF797979),
-        )
-    }
-}
-
-@Composable
-private fun LoadingElements(instance: AppActiveContext, photoCredit: String?) {
-    val currentState by remember { Registry.getInstanceNoUpdateCheck(instance).state }.collectAsStateMultiplatform()
-    val checkingUpdate by remember { derivedStateOf { currentState == Registry.State.UPDATE_CHECKING } }
-
-    Column (
-        modifier = Modifier
-            .platformSafeAreaSidesPaddingAndConsumeWindowInsets()
-            .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                navigationBarsPadding()
-            }
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (checkingUpdate) {
+        if (checkingUpdate && !updating) {
             SkipUpdateCheckButton(instance)
         }
-        SplashPhotoCredit(photoCredit, Modifier.align(Alignment.End))
-        if (currentState != Registry.State.READY && currentState != Registry.State.ERROR) {
+        if (!photoCredit.isNullOrBlank()) {
             PlatformText(
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
+                text = photoCredit,
+                modifier = Modifier.align(Alignment.End),
                 color = Color.White,
-                fontSize = 22F.sp,
-                lineHeight = 1.1F.em,
-                text = if (checkingUpdate) "Checking for updates..." else "Loading..."
+                fontSize = 12.sp,
+                textAlign = TextAlign.End
             )
+        }
+        if (statusText != null || !photoCredit.isNullOrBlank()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                if (!photoCredit.isNullOrBlank()) {
+                    // Reserve room for the longest status, including when it wraps at larger font sizes.
+                    SplashStatusLabel("Checking for updates...", Modifier.alpha(0F).clearAndSetSemantics {})
+                }
+                statusText?.let { SplashStatusLabel(it) }
+            }
+        }
+        if (updating || !photoCredit.isNullOrBlank()) {
+            SplashUpdateProgress(instance, updating)
         }
     }
 }
 
 @Composable
-private fun SplashPhotoCredit(credit: String?, modifier: Modifier = Modifier) {
-    if (credit.isNullOrBlank()) return
-
+private fun SplashStatusLabel(text: String, modifier: Modifier = Modifier) {
     PlatformText(
-        text = credit,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.7F), RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+        text = text,
+        modifier = modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
         color = Color.White,
-        fontSize = 12.sp,
-        textAlign = TextAlign.End
+        fontSize = 22F.sp,
+        lineHeight = 1.1F.em
+    )
+}
+
+@Composable
+private fun SplashUpdateProgress(instance: AppActiveContext, updating: Boolean) {
+    val currentProgress by remember { Registry.getInstanceNoUpdateCheck(instance).updatePercentageState }.collectAsStateMultiplatform()
+    val progressAnimation by animateFloatAsState(
+        targetValue = currentProgress,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "LoadingProgressAnimation"
+    )
+
+    PlatformLinearProgressIndicator(
+        progress = { progressAnimation },
+        modifier = Modifier
+            .widthIn(max = 500.dp)
+            .fillMaxWidth()
+            .applyIf(!updating) { alpha(0F).clearAndSetSemantics {} },
+        color = Color(0xFFF9DE09),
+        trackColor = Color(0xFF797979),
     )
 }
 

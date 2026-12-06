@@ -55,9 +55,6 @@ object AndroidShared {
 
     fun scheduleBackgroundUpdateService(context: Context, time: Long? = null) {
         val workManager = WorkManager.getInstance(context)
-        // Remove schedules created by earlier London test builds.
-        workManager.cancelUniqueWork("HK_BUS_ETA_BG_SERVICE")
-        workManager.cancelUniqueWork("HK_BUS_ETA_WG_SERVICE")
         scheduleBackgroundDailyUpdateService(workManager, time)
         scheduleBackgroundWidgetUpdateService(workManager)
     }
