@@ -183,7 +183,7 @@ struct EtaTileView: View {
                         )
                     let destinationSize = 12.scaled(appContext, true)
                     let routeNumberText = (co.getDisplayRouteNumber(routeNumber: route.routeNumber, shortened: false) + " ").asAttributedString()
-                    let destination = destName.get(language: Shared().language).asAttributedString(defaultFontSize: destinationSize)
+                    let destination = destName.get(language: Shared().language).asAttributedString(defaultFontSize: CGFloat(destinationSize))
                     let closest = (gpsStop ? " - Closest" : "").asAttributedString()
                     Text(routeNumberText + destination + closest)
                         .foregroundColor(colorInt(0xFFFFFFFF).asColor())

@@ -247,7 +247,7 @@ struct FavView: AppScreenView {
                     let destinationSize = 17.scaled(appContext, true)
                     let destinationWeight: UIFont.Weight = Shared().disableBoldDest ? .regular : .bold
                     let routeText = destName.get(language: Shared().language).asAttributedString(
-                        defaultFontSize: destinationSize,
+                        defaultFontSize: CGFloat(destinationSize),
                         defaultWeight: destinationWeight
                     )
                     
@@ -274,7 +274,7 @@ struct FavView: AppScreenView {
                                 .foregroundColor(.white)
                             UserMarqueeText(
                                 text: routeText,
-                                font: UIFont.metropolitan(ofSize: destinationSize, weight: destinationWeight),
+                                font: UIFont.metropolitan(ofSize: CGFloat(destinationSize), weight: destinationWeight),
                                 marqueeStartDelay: 2,
                                 marqueeAlignment: .leadingFirstTextBaseline
                             )
