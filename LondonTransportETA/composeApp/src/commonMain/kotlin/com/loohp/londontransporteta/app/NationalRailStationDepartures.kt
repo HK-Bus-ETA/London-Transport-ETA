@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.loohp.londontransporteta.appcontext.ComposePlatform
+import com.loohp.londontransporteta.appcontext.composePlatform
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures.CallingPointGroup
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures.Departure
@@ -304,14 +306,25 @@ private fun RailClockTimes(scheduled: String?, expected: String?, actual: String
 
 @Composable
 private fun NationalRailDepartureDetails(train: Departure, close: () -> Unit) {
+    val horizontalInset = if (composePlatform is ComposePlatform.IOSPlatform) 16.dp else 0.dp
     PlatformAlertDialog(
         iosSheetStyle = true,
         onDismissRequest = { close() },
         confirmButton = { PlatformText("Close") },
         onConfirm = close,
-        title = { PlatformText(train.displayDestination(), fontWeight = FontWeight.Bold) },
+        title = {
+            PlatformText(
+                train.displayDestination(),
+                modifier = Modifier.padding(horizontal = horizontalInset),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 410.dp),
+                contentPadding = PaddingValues(horizontal = horizontalInset),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1F), verticalArrangement = Arrangement.spacedBy(3.dp)) {
