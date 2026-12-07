@@ -185,6 +185,7 @@ expect val PlatformIcons.Outlined.Streetview: Painter @Composable get
 expect val PlatformIcons.Outlined.SwipeRightAlt: Painter @Composable get
 expect val PlatformIcons.Outlined.SyncAlt: Painter @Composable get
 expect val PlatformIcons.Outlined.Tablet: Painter @Composable get
+expect val PlatformIcons.Outlined.TextFields: Painter @Composable get
 expect val PlatformIcons.Outlined.TextRotationNone: Painter @Composable get
 expect val PlatformIcons.Outlined.Timer: Painter @Composable get
 expect val PlatformIcons.Outlined.Train: Painter @Composable get

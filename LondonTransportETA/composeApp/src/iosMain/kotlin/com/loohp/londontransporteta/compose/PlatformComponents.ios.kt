@@ -309,6 +309,7 @@ actual inline val PlatformIcons.Outlined.Streetview: Painter @Composable get() =
 actual inline val PlatformIcons.Outlined.SwipeRightAlt: Painter @Composable get() = rememberSystemImagePainter("arrow.right.circle")
 actual inline val PlatformIcons.Outlined.SyncAlt: Painter @Composable get() = rememberSystemImagePainter("arrow.left.arrow.right")
 actual inline val PlatformIcons.Outlined.Tablet: Painter @Composable get() = rememberSystemImagePainter("ipad.landscape")
+actual inline val PlatformIcons.Outlined.TextFields: Painter @Composable get() = rememberSystemImagePainter("textformat")
 actual inline val PlatformIcons.Outlined.TextRotationNone: Painter @Composable get() = rememberSystemImagePainter("textformat.abc.dottedunderline")
 actual inline val PlatformIcons.Outlined.Timer: Painter @Composable get() = rememberSystemImagePainter("timer")
 actual inline val PlatformIcons.Outlined.Train: Painter @Composable get() = rememberSystemImagePainter("train.side.front.car")

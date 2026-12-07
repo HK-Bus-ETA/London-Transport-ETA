@@ -233,7 +233,9 @@ internal object LondonBusData {
                         platformName = row.optString("platformName"),
                         expectedArrival = time,
                         vehicleId = "",
-                        predictionId = ""
+                        predictionId = "",
+                        scheduledDeparture = runCatching { row.optString("scheduledTimeOfDeparture").parseInstant().epochSeconds }.getOrNull(),
+                        estimatedStationArrival = runCatching { row.optString("estimatedTimeOfArrival").parseInstant().epochSeconds }.getOrNull()
                     )
                 }
                 cache.fetchedAt = currentEpochSeconds
@@ -302,7 +304,9 @@ internal object LondonBusData {
         val platformName: String,
         val vehicleId: String,
         val predictionId: String,
-        private val mergedPlatformLabels: List<String>? = null
+        private val mergedPlatformLabels: List<String>? = null,
+        val scheduledDeparture: Long? = null,
+        val estimatedStationArrival: Long? = null
     ) {
         val platformLabels: List<String>
             get() {

@@ -2467,7 +2467,8 @@ fun ETADisplay(
     fontSize: TextUnit,
     lineRange: IntRange,
     dynamicLineRange: Boolean,
-    instance: AppActiveContext
+    instance: AppActiveContext,
+    remarkOnNextLine: Boolean = false
 ) {
     val resolvedText by remember(lineRange, lines, etaDisplayMode) { derivedStateOf { lineRange.associateWith { lines.getResolvedText(it, etaDisplayMode, instance) } } }
     val updating by remember(lines) { derivedStateOf { lines == null } }
@@ -2492,7 +2493,7 @@ fun ETADisplay(
             alignment = if ((lines?.nextScheduledBus?: -1) < 0) Alignment.Start else Alignment.End
         ))
         if (hasOperator) add(TableColumn(width = TableColumnWidth.Wrap))
-        if (hasRemark) add(TableColumn(width = TableColumnWidth.Weight(1F)))
+        if (hasRemark && !remarkOnNextLine) add(TableColumn(width = TableColumnWidth.Weight(1F)))
     } } }
 
     LaunchedEffect (lines) {
@@ -2514,8 +2515,13 @@ fun ETADisplay(
             columns = { columns[it] },
             columnsCount = columns.size,
             rowDivider = { Spacer(modifier = Modifier.size(1.dp)) },
-            rows = {
+            rows = { row ->
+                val seq = range.first + row
+                val remark = resolvedText[seq]?.remark
                 TableRow(
+                    remark = remark?.takeIf { remarkOnNextLine && it.isNotBlank() }?.let { {
+                        EtaText(it, seq, updating, freshness, fontSize * 0.8F)
+                    } },
                     alignment = TableRowAlignment.Baseline(FirstBaseline),
                     minHeight = if (isTrain) rowHeight else 0.dp
                 )
@@ -2545,7 +2551,7 @@ fun ETADisplay(
                 if (hasOperator) {
                     EtaText(resolvedText[seq]!!.operator, seq, updating, freshness, fontSize)
                 }
-                if (hasRemark) {
+                if (hasRemark && !remarkOnNextLine) {
                     EtaText(resolvedText[seq]!!.remark, seq, updating, freshness, fontSize)
                 }
             }

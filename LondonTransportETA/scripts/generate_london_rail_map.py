@@ -30,6 +30,7 @@ LINES = {
     ).split()},
 }
 NIGHT_LINES = ("central", "jubilee", "northern", "piccadilly", "victoria", "windrush")
+HIDDEN_FUTURE_STATIONS = {"Old_Oak_Common", "Surrey_Canal", "Castle_Green"}
 ALIASES = {
     "bank": "bankmonumenthub",
     "kingscrossstpancrasinternational": "kingscrossstpancras",
@@ -304,6 +305,16 @@ def label_text(element):
         (label_text(child) if child.tag != f"{{{SVG}}}title" else "") + (child.tail or "")
         for child in element
     )
+
+
+def remove_future_stations(root):
+    names = {key(station) for station in HIDDEN_FUTURE_STATIONS}
+    for parent in root.iter():
+        for child in list(parent):
+            if child.get("id") in HIDDEN_FUTURE_STATIONS or (
+                child.tag == f"{{{SVG}}}text" and key(label_text(child)) in names
+            ):
+                parent.remove(child)
 
 
 def label_tokens(root, stations):
@@ -717,6 +728,7 @@ def main():
     parser.add_argument("resources", type=Path)
     args = parser.parse_args()
     root = ET.parse(args.svg).getroot()
+    remove_future_stations(root)
     catalogue = json.loads(args.catalogue.read_text())
     shapes = track_paths(root)
     anchors = station_points(root)

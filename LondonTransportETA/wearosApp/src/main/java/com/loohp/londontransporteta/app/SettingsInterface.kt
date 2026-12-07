@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TextRotationNone
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Update
@@ -240,7 +241,7 @@ fun SettingsInterface(instance: AppActiveContext) {
                 SettingsButton(
                     instance = instance,
                     onClick = { Registry.getInstance(instance).setUseMetropolitanFont(!useMetropolitanFont, instance) },
-                    icon = Icons.Outlined.FormatBold,
+                    icon = Icons.Outlined.TextFields,
                     text = "App Font".asAnnotatedString(),
                     subText = (if (useMetropolitanFont) "Metropolitan Line" else "System Font").asAnnotatedString()
                 )

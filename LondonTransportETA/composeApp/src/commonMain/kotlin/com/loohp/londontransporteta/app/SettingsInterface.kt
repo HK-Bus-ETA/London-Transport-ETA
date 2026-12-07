@@ -98,6 +98,7 @@ import com.loohp.londontransporteta.compose.PlatformText
 import com.loohp.londontransporteta.compose.Schedule
 import com.loohp.londontransporteta.compose.ScrollBarConfig
 import com.loohp.londontransporteta.compose.Settings
+import com.loohp.londontransporteta.compose.TextFields
 import com.loohp.londontransporteta.compose.TextRotationNone
 import com.loohp.londontransporteta.compose.Timer
 import com.loohp.londontransporteta.compose.Update
@@ -249,7 +250,7 @@ fun SettingsInterface(instance: AppActiveContext) {
                 val useMetropolitanFont by Shared.useMetropolitanFont.collectAsState()
                 SettingsRow(
                     onClick = { Registry.getInstance(instance).setUseMetropolitanFont(!useMetropolitanFont, instance) },
-                    icon = PlatformIcons.Outlined.FormatBold,
+                    icon = PlatformIcons.Outlined.TextFields,
                     text = "App Font".asAnnotatedString(),
                     subText = (if (useMetropolitanFont) "Metropolitan Line" else "System Font").asAnnotatedString()
                 )

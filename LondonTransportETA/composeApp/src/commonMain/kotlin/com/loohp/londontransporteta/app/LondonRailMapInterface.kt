@@ -77,9 +77,11 @@ import coil3.size.Size as CoilSize
 import com.loohp.londontransporteta.compose.Accessible
 import com.loohp.londontransporteta.compose.Map
 import com.loohp.londontransporteta.compose.Paid
+import com.loohp.londontransporteta.compose.Schedule
 import com.loohp.londontransporteta.compose.Star
 import com.loohp.londontransporteta.compose.StarOutline
 import com.loohp.londontransporteta.compose.Start
+import com.loohp.londontransporteta.compose.SyncAlt
 import com.loohp.londontransporteta.compose.PlatformButton
 import com.loohp.londontransporteta.compose.PlatformIcon
 import com.loohp.londontransporteta.compose.PlatformIcons
@@ -124,6 +126,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
@@ -154,6 +157,7 @@ import com.loohp.londontransporteta.common.objects.RailPlatformAccess
 import com.loohp.londontransporteta.common.objects.RailStationInfo
 import com.loohp.londontransporteta.common.objects.RouteSearchResultEntry
 import com.loohp.londontransporteta.common.objects.StopInfo
+import com.loohp.londontransporteta.common.objects.elizabethSurfaceToThroughStation
 import com.loohp.londontransporteta.common.objects.hasStop
 import com.loohp.londontransporteta.common.objects.idBound
 import com.loohp.londontransporteta.common.objects.londonRailGroup
@@ -213,6 +217,13 @@ private const val CENTRAL_LONDON_HEIGHT = 1000F
 private val centralPreviewBounds = IntRect(930, 230, 1631, 1231)
 private val viewBoxOrigin = Offset(-40.5F, -120.5F)
 private val centralLondon = Offset(1240F, 610F) - viewBoxOrigin
+private const val PADDINGTON_HAMMERSMITH_CITY = "940GZZLUPAH"
+private val paddingtonMainStopIds = setOf("940GZZLUPAC", "910GPADTLL", "910GPADTON")
+private val heathrowTerminalStopGroups = listOf(
+    setOf("910GHTRWAPT", "940GZZLUHRC"), // Terminals 2 & 3
+    setOf("910GHTRWTM4", "940GZZLUHR4"),
+    setOf("910GHTRWTM5", "940GZZLUHR5")
+)
 
 @Serializable
 private data class RailMapIndex(
@@ -489,6 +500,20 @@ private fun constrainPan(pan: Offset, size: IntSize, zoom: Float, bottomClearanc
 internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     var index by remember { mutableStateOf<RailMapIndex?>(null) }
     var bundledStationInfo by remember { mutableStateOf<Map<String, RailStationInfo>>(emptyMap()) }
+    var nationalRailStations by remember { mutableStateOf(NationalRailMapStations()) }
+    LaunchedEffect(Unit) {
+        try {
+            nationalRailStations = withContext(Dispatchers.Default) {
+                Json.decodeFromString<NationalRailMapStations>(
+                    Res.readBytes("files/rail-map/national-rail-stations.json").decodeToString()
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The existing TfL station tabs can still be used.
+        }
+    }
     LaunchedEffect(Unit) {
         try {
             bundledStationInfo = withContext(Dispatchers.Default) {
@@ -906,21 +931,50 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         }
     }
     val railFareCache = remember { RailFareCache() }
+    val stationDataCache = remember(instance.londonCatalogueBaseUrl) {
+        RailStationDataCache(instance.londonCatalogueBaseUrl)
+    }
     station?.takeIf { showStation && isOnPage }?.let { selected ->
-        val nearbyIds = remember(selected, index) {
-            index?.stations.orEmpty().filter { (it.position - selected.position).getDistance() <= 11F }
-                .flatMapTo(selected.ids.toMutableSet()) { it.ids }
+        val isPaddingtonMain = selected.ids.any(paddingtonMainStopIds::contains)
+        val isPaddingtonNorth = PADDINGTON_HAMMERSMITH_CITY in selected.ids
+        val heathrowStopIds = remember(selected) {
+            heathrowTerminalStopGroups.firstOrNull { group -> selected.ids.any(group::contains) }
+        }
+        val popupStation = remember(selected, index, heathrowStopIds) {
+            when {
+                isPaddingtonMain -> index?.stations?.firstOrNull { it.ids.containsAll(paddingtonMainStopIds) } ?: selected
+                heathrowStopIds != null -> selected.copy(ids = heathrowStopIds.toList())
+                else -> selected
+            }
+        }
+        val nearbyIds = remember(selected, index, heathrowStopIds) {
+            when {
+                isPaddingtonNorth -> setOf(PADDINGTON_HAMMERSMITH_CITY)
+                isPaddingtonMain -> paddingtonMainStopIds
+                heathrowStopIds != null -> heathrowStopIds
+                else -> index?.stations.orEmpty().filter { (it.position - selected.position).getDistance() <= 11F }
+                    .flatMapTo(selected.ids.toMutableSet()) { it.ids }
+            }
         }
         RailMapStationSheet(
-            instance, selected, nearbyIds, status, startingStation == selected,
+            instance, popupStation, nearbyIds, status,
+            when {
+                isPaddingtonMain -> fareOrigin in paddingtonMainStopIds
+                heathrowStopIds != null -> fareOrigin in heathrowStopIds
+                else -> startingStation == selected
+            },
             night = night,
             stationNightLines = remember(nearbyIds, nightEdges) {
                 nightEdges.asSequence().filter { it.a in nearbyIds || it.b in nearbyIds }.map { it.line }.toSet()
             },
             bundledStationInfo = bundledStationInfo,
+            nationalRailBoards = remember(popupStation.ids, nationalRailStations) {
+                nationalRailStations.at(popupStation.ids)
+            },
             fareOrigin = fareOrigin,
             fareStopIds = fareStopIds,
             railFareCache = railFareCache,
+            stationDataCache = stationDataCache,
             liveFailed = liveFailed,
             appActive = appActive,
             lastSelectedLine = lastSelectedLine,
@@ -1031,9 +1085,11 @@ private fun RailMapStationSheet(
     night: Boolean,
     stationNightLines: Set<String>,
     bundledStationInfo: Map<String, RailStationInfo>,
+    nationalRailBoards: List<NationalRailMapStation>,
     fareOrigin: String?,
     fareStopIds: Set<String>,
     railFareCache: RailFareCache,
+    stationDataCache: RailStationDataCache,
     liveFailed: Boolean,
     appActive: Boolean,
     lastSelectedLine: String?,
@@ -1046,16 +1102,27 @@ private fun RailMapStationSheet(
     val stops = registry.getStopList()
     val publishedStationInfo = registry.getOptDataContainer()?.railStationInfo.orEmpty()
     val groups = remember(ids, registry) {
+        val elizabethIds = ids + elizabethSurfaceToThroughStation.entries
+            .filter { (surface, through) -> surface in ids || through in ids }
+            .flatMap { (surface, through) -> listOf(surface, through) }
         registry.getRouteList().mapNotNull { (key, route) ->
             val operator = route.co.firstOrNull()?.takeIf { it.isRail } ?: return@mapNotNull null
-            val stopId = route.stops[operator]?.firstOrNull { it in ids } ?: return@mapNotNull null
+            val stationIds = if (operator == Operator.ELIZABETH) elizabethIds else ids
+            val stopId = route.stops[operator]?.firstOrNull { it in stationIds } ?: return@mapNotNull null
             RouteSearchResultEntry(key, route, operator, StopInfo(stopId, stops[stopId], 0.0, operator), null, false)
         }.groupBy { it.co }.entries.sortedBy { it.key.ordinal }
     }
     val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en } ?: "Station"
-    val lines = remember(groups) { groups.map { it.key.name } }
+    val lines = remember(groups, nationalRailBoards.isNotEmpty()) {
+        buildList {
+            addAll(groups.map { it.key.name })
+            if (nationalRailBoards.isNotEmpty()) add(NATIONAL_RAIL_TAB)
+        }
+    }
     val pager = key(station, lines) {
-        rememberPagerState(initialPage = lines.indexOfFirst { it == lastSelectedLine }.coerceAtLeast(0)) {
+        val fallbackLine = if (PADDINGTON_HAMMERSMITH_CITY in station.ids) Operator.HAMMERSMITH_CITY.name else null
+        val initialLine = lastSelectedLine?.takeIf(lines::contains) ?: fallbackLine
+        rememberPagerState(initialPage = initialLine?.let(lines::indexOf)?.coerceAtLeast(0) ?: 0) {
             lines.size.coerceAtLeast(1)
         }
     }
@@ -1067,6 +1134,7 @@ private fun RailMapStationSheet(
         }
     }
     val scope = rememberCoroutineScope()
+    val nationalRailSelected = lines.getOrNull(pager.currentPage) == NATIONAL_RAIL_TAB
     val selected = groups.getOrNull(pager.currentPage)?.key
     val stopId = station.ids.firstOrNull(stops::containsKey)
     val stop = stopId?.let(stops::get)
@@ -1076,12 +1144,18 @@ private fun RailMapStationSheet(
     val selectedStopIds = groups.getOrNull(pager.currentPage)?.value.orEmpty()
         .mapNotNullTo(mutableSetOf()) { it.stopInfo?.stopId }
         .intersect(fareStopIds)
-    val fareDestination = if (selected == Operator.TRAM) null else {
+    val fareDestination = if (selected == Operator.TRAM || nationalRailSelected) null else {
         station.ids.firstOrNull(selectedStopIds::contains)
             ?: selectedStopIds.firstOrNull()
             ?: station.ids.firstOrNull(fareStopIds::contains)
     }
     var showFares by rememberSaveable(fareOrigin, fareDestination) { mutableStateOf(false) }
+    var stationPanel by rememberSaveable(station) { mutableStateOf<RailStationPanel?>(null) }
+    val stationDataIds = remember(station.ids) {
+        station.ids.toSet() + elizabethSurfaceToThroughStation.entries
+            .filter { (surface, through) -> surface in station.ids || through in station.ids }
+            .flatMap { (surface, through) -> listOf(surface, through) }
+    }
 
     PlatformModalBottomSheet(
         onDismissRequest = dismiss,
@@ -1097,10 +1171,20 @@ private fun RailMapStationSheet(
             )
             return@PlatformModalBottomSheet
         }
+        val panel = stationPanel
+        if (panel != null && selected != null) {
+            RailStationDataSheet(
+                panel, name, stationDataIds, selected, stops, stationDataCache,
+                back = { stationPanel = null }
+            )
+            return@PlatformModalBottomSheet
+        }
         Column(Modifier.fillMaxSize()) {
             StationSheetHeading(name, station = true)
             val dividerColor by animateColorAsState(
-                targetValue = selected?.getLineColor(selected.name, stationHeaderColor) ?: stationHeaderColor,
+                targetValue = if (nationalRailSelected) nationalRailTabColor else {
+                    selected?.getLineColor(selected.name, stationHeaderColor) ?: stationHeaderColor
+                },
                 animationSpec = tween(250, easing = LinearEasing),
                 label = "Station line divider"
             )
@@ -1113,7 +1197,7 @@ private fun RailMapStationSheet(
                 thickness = 10.dp,
                 color = dividerColor
             )
-            if (groups.isEmpty()) {
+            if (lines.isEmpty()) {
                 Text("No routes available", Modifier.padding(16.dp))
             } else {
                 val tabFontSize = 15.sp
@@ -1121,28 +1205,30 @@ private fun RailMapStationSheet(
                     val measurer = rememberTextMeasurer()
                     val style = MaterialTheme.typography.titleSmall.copy(fontSize = tabFontSize)
                     val widestLabel = with(LocalDensity.current) {
-                        groups.maxOf { (operator, _) ->
-                            measurer.measure(operator.displayName, style, maxLines = 1).size.width
+                        lines.maxOf { line ->
+                            val label = if (line == NATIONAL_RAIL_TAB) NATIONAL_RAIL_TAB_LABEL else Operator.valueOf(line).displayName
+                            measurer.measure(label, style, maxLines = 1).size.width
                         }.toDp()
                     }
-                    val tabWidth = maxWidth / groups.size
-                    val scrollable = groups.size > 2 || widestLabel + 32.dp > tabWidth
+                    val tabWidth = maxWidth / lines.size
+                    val scrollable = lines.size > 2 || widestLabel + 32.dp > tabWidth
                     val lineTabs: @Composable () -> Unit = {
-                        groups.forEachIndexed { index, group ->
-                            val line = group.key
+                        lines.forEachIndexed { index, line ->
+                            val operator = if (line == NATIONAL_RAIL_TAB) null else Operator.valueOf(line)
                             PlatformTab(
                                 selected = index == pager.currentPage,
                                 modifier = if (scrollable) Modifier.widthIn(min = tabWidth) else Modifier,
                                 onClick = {
-                                    onLineSelected(line.name)
+                                    onLineSelected(line)
                                     scope.launch { pager.animateScrollToPage(index) }
                                 },
                                 text = {
                                     PlatformText(
-                                        text = line.displayName,
+                                        text = operator?.displayName ?: NATIONAL_RAIL_TAB_LABEL,
                                         fontSize = tabFontSize,
                                         maxLines = 1,
-                                        color = Color(line.color).withRailContrast(MaterialTheme.colorScheme.surface)
+                                        color = (operator?.let { Color(it.color) } ?: nationalRailTabColor)
+                                            .withRailContrast(MaterialTheme.colorScheme.surface)
                                     )
                                 }
                             )
@@ -1153,7 +1239,7 @@ private fun RailMapStationSheet(
                             selectedTabIndex = pager.currentPage,
                             modifier = Modifier.widthIn(min = maxWidth),
                             edgePadding = 0.dp,
-                            totalTabSize = groups.size,
+                            totalTabSize = lines.size,
                             widestTabWidth = widestLabel,
                             tabs = lineTabs
                         )
@@ -1166,7 +1252,16 @@ private fun RailMapStationSheet(
                     }
                 }
                 HorizontalPager(state = pager, modifier = Modifier.weight(1F)) { page ->
-                    val (co, routes) = groups[page]
+                    val group = groups.getOrNull(page)
+                    if (group == null) {
+                        if (nationalRailBoards.isNotEmpty()) {
+                            NationalRailStationDepartures(nationalRailBoards, appActive && pager.currentPage == page) { board ->
+                                NationalRailStationLinks(instance, board, Modifier.padding(8.dp))
+                            }
+                        }
+                        return@HorizontalPager
+                    }
+                    val (co, routes) = group
                     val directions = remember(routes, registry) {
                         val crowded = registry.getRouteList().values.asSequence()
                             .filter { it.co.firstOrNull() == co }
@@ -1271,6 +1366,21 @@ private fun RailMapStationSheet(
                                         )
                                     }
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    RailMapOptionButton(
+                                        onClick = { stationPanel = RailStationPanel.FIRST_LAST },
+                                        modifier = Modifier.weight(1F),
+                                        icon = PlatformIcons.Outlined.Schedule,
+                                        title = RailStationPanel.FIRST_LAST.title
+                                    )
+                                    RailMapOptionButton(
+                                        onClick = { stationPanel = RailStationPanel.INTERCHANGES },
+                                        modifier = Modifier.weight(1F),
+                                        icon = PlatformIcons.Outlined.SyncAlt,
+                                        title = RailStationPanel.INTERCHANGES.title
+                                    )
+                                }
+                                nationalRailBoards.firstOrNull()?.let { board -> NationalRailStationLinks(instance, board) }
                                 if (stopId != null && stop != null) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         RailMapOptionButton(
@@ -1298,6 +1408,28 @@ private fun RailMapStationSheet(
                 }
             }
         }
+    }
+}
+
+private val nationalRailTabColor = Color(0xFFD41B29)
+
+@Composable
+private fun NationalRailStationLinks(instance: AppActiveContext, board: NationalRailMapStation, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current.common
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        RailMapOptionButton(
+            onClick = instance.handleWebpages(board.url, false, haptics),
+            modifier = Modifier.weight(1F),
+            icon = rememberVectorPainter(Icons.Outlined.Info),
+            title = "National Rail Station"
+        )
+        RailMapOptionButton(
+            onClick = { board.layoutUrl?.let { instance.handleWebpages(it, false, haptics).invoke() } },
+            enabled = board.layoutUrl != null,
+            modifier = Modifier.weight(1F),
+            icon = PlatformIcons.Outlined.Map,
+            title = "Station Layout"
+        )
     }
 }
 
@@ -1471,7 +1603,9 @@ private fun RailMapDepartures(
     active: Boolean,
     dismiss: () -> Unit
 ) {
-    val entry = entries.first()
+    val entry = entries.firstOrNull {
+        it.co == Operator.ELIZABETH && it.stopInfo?.stopId in elizabethSurfaceToThroughStation.values
+    } ?: entries.first()
     val stopId = entry.stopInfo!!.stopId
     var eta by remember(entries) { mutableStateOf<Registry.ETAQueryResult?>(null) }
     LaunchedEffect(entries, active) {
@@ -1485,7 +1619,10 @@ private fun RailMapDepartures(
                         val route = branch.route!!
                         val stop = branch.stopInfo!!.stopId
                         val index = route.stops.getValue(branch.co).indexOf(stop) + 1
-                        registry.buildEtaQuery(stop, index, branch.co, route, instance)
+                        registry.buildEtaQuery(
+                            stop, index, branch.co, route, instance,
+                            Registry.EtaQueryOptions(elizabethLineStationBoard = branch.co == Operator.ELIZABETH)
+                        )
                             .query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
                     }
                 }.awaitAll()
@@ -1518,24 +1655,28 @@ private fun RailMapDepartures(
         dismiss()
         instance.startActivity(intent)
     }) {
-        ElevatedCard(shape = RoundedCornerShape(0.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlatformText(
-                    text = heading,
-                    fontSize = 18.sp
-                )
-            }
-            HorizontalDivider()
-        }
+        RailMapDepartureHeading(heading)
         Box(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(5.dp), contentAlignment = Alignment.TopStart) {
-            ETADisplay(Modifier, eta, Shared.etaDisplayMode, true, 16.sp, 1..4, false, instance)
+            ETADisplay(
+                Modifier, eta, Shared.etaDisplayMode, true, 16.sp, 1..4, false, instance,
+                remarkOnNextLine = entry.co == Operator.ELIZABETH
+            )
         }
     }
 }
 
+
+@Composable
+internal fun RailMapDepartureHeading(title: String) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp)) {
+        PlatformText(
+            text = title,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),
+            fontSize = 18.sp
+        )
+        HorizontalDivider()
+    }
+}
 
 @Composable
 private fun RailMapOptionButton(

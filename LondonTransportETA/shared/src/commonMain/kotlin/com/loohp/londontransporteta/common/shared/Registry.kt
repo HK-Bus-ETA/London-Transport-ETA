@@ -156,6 +156,7 @@ class Registry {
     companion object {
 
         const val PREFERENCES_FILE_NAME = "preferences.json"
+        const val NO_LIVE_ARRIVALS = "No live arrivals"
         private const val LONDON_DATA_FILE_NAME = "london-data.json"
 
         private val INSTANCE: AtomicReference<Registry?> = AtomicReference(null)
@@ -1600,7 +1601,8 @@ class Registry {
 
     @Immutable
     data class EtaQueryOptions(
-        val selectedBranch: Route? = null
+        val selectedBranch: Route? = null,
+        val elizabethLineStationBoard: Boolean = false
     )
 
     fun buildEtaQuery(stopId: String, stopIndex: Int, co: Operator, route: Route, context: AppContext, options: EtaQueryOptions? = null): ETAQueryTask {
@@ -1623,7 +1625,7 @@ class Registry {
                 if (co === Operator.RAIL_REPLACEMENT_BUS) {
                     etaQueryReplacementBus(stopId, stopIndex, route)
                 } else {
-                    etaQueryLondon(stopId, stopIndex, co, branch)
+                    etaQueryLondon(stopId, stopIndex, co, branch, options)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1724,9 +1726,12 @@ class Registry {
         return ETAQueryResult.result(false, co, lines.ifEmpty { mapOf(1 to ETALineEntry.textEntry("No upcoming scheduled departures")) })
     }
 
-    private suspend fun etaQueryLondon(stopId: String, stopIndex: Int, co: Operator, route: Route): ETAQueryResult {
+    private suspend fun etaQueryLondon(
+        stopId: String, stopIndex: Int, co: Operator, route: Route, options: EtaQueryOptions?
+    ): ETAQueryResult {
         val direction = route.idBound(co).substringBefore(':')
         val downstreamByStop = mutableMapOf<String, MutableSet<List<String>>>()
+        val combinedElizabethBoard = co == Operator.ELIZABETH && options?.elizabethLineStationBoard == true
         val branches = if (!co.isTrain || route.londonRailGroup(co) == null) listOf(route) else {
             getAllBranchRoutes(route.routeNumber, route.idBound(co), co)
         }
@@ -1753,12 +1758,21 @@ class Registry {
             LondonBusData.mergeRailArrivals(downstreamByStop.flatMap { (station, paths) ->
                 val destinations = paths.flatten().toSet()
                 val destinationsInOtherDirections = londonRailDestinationsInOtherDirections(route, co, station, direction)
+                val platformGroup = if (co == Operator.ELIZABETH) elizabethStationPlatformGroup(station) else null
+                fun matchesPlatform(arrival: LondonBusData.Arrival): Boolean {
+                    if (platformGroup == null) return true
+                    val actual = arrival.elizabethPlatformGroup()
+                    // TfL publishes the same predictions against both stop IDs at these stations.
+                    // Keep an unconfirmed train on the combined board only, via the through stop.
+                    return actual == platformGroup ||
+                        (actual == null && combinedElizabethBoard && platformGroup == ElizabethPlatformGroup.THROUGH)
+                }
                 val arrivals = LondonBusData.getArrivals(
                     route.routeNumber, station, direction, destinations, destinationsInOtherDirections
-                )
+                ).filter(::matchesPlatform)
                 val mode = co.modeLabel
                 if (arrivals.isEmpty() && (mode == "LO" || mode == "EL")) {
-                    LondonBusData.getRailDepartures(route.routeNumber, station, destinations)
+                    LondonBusData.getRailDepartures(route.routeNumber, station, destinations).filter(::matchesPlatform)
                 } else {
                     arrivals
                 }
@@ -1769,17 +1783,59 @@ class Registry {
         } else {
             LondonBusData.getArrivals(route.routeNumber, stopId, direction)
         }
+        val skippedStops = if (combinedElizabethBoard) {
+            predictions.take(4).groupBy { it.stopId }.flatMap { (station, arrivals) ->
+                val paths = downstreamByStop[station].orEmpty()
+                val stationDepartures = if (arrivals.any { it.scheduledDeparture == null }) {
+                    withTimeoutOrNull(2_000L) {
+                        LondonBusData.getRailDepartures(route.routeNumber, station, paths.flatten().toSet())
+                    }.orEmpty()
+                } else {
+                    emptyList()
+                }
+                NationalRailDepartures.skippedElizabethLineStops(station, arrivals, stationDepartures, paths)
+                    .entries
+            }.associate { (arrival, stops) ->
+                arrival to stops.mapNotNull { getStopById(it)?.name?.en }.takeIf { it.size == stops.size }.orEmpty()
+            }
+        } else {
+            emptyMap()
+        }
         val now = currentEpochSeconds
         val branchStops = if (co.isTrain) branches.flatMapTo(mutableSetOf()) { it.stops[co].orEmpty() } else emptySet()
         val lines = predictions.mapIndexed { index, prediction ->
             val entry = if (co.isTrain) {
-                formatLondonTrainArrival(prediction, route, co, now, downstreamByStop[prediction.stopId].orEmpty(), branchStops)
+                formatLondonTrainArrival(
+                    prediction, route, co, now, downstreamByStop[prediction.stopId].orEmpty(),
+                    branchStops, skippedStops[prediction].orEmpty(),
+                    platformUnconfirmed = combinedElizabethBoard &&
+                        elizabethStationPlatformGroup(prediction.stopId) != null && prediction.elizabethPlatformGroup() == null
+                )
             } else {
                 formatLondonBusArrival(prediction, route, stopIndex, now)
             }
             index + 1 to entry
         }.toMap()
-        return ETAQueryResult.result(false, co, lines.ifEmpty { mapOf(1 to ETALineEntry.textEntry("No live arrivals")) })
+        return ETAQueryResult.result(false, co, lines.ifEmpty { mapOf(1 to ETALineEntry.textEntry(NO_LIVE_ARRIVALS)) })
+    }
+
+    private enum class ElizabethPlatformGroup { MAINLINE, THROUGH }
+
+    private fun elizabethStationPlatformGroup(stopId: String): ElizabethPlatformGroup? = when (stopId) {
+        in elizabethSurfaceToThroughStation -> ElizabethPlatformGroup.MAINLINE
+        in elizabethSurfaceToThroughStation.values -> ElizabethPlatformGroup.THROUGH
+        else -> null
+    }
+
+    private fun LondonBusData.Arrival.elizabethPlatformGroup(): ElizabethPlatformGroup? {
+        val labels = platformLabels
+        return when {
+            labels.isEmpty() -> null
+            labels.all { it == "A" || it == "B" } -> ElizabethPlatformGroup.THROUGH
+            labels.all { it.takeWhile(Char::isDigit).toIntOrNull()?.let { number -> number > 0 } == true } ->
+                ElizabethPlatformGroup.MAINLINE
+            else -> null
+        }
     }
 
     private fun londonBusStopPasses(route: Route, co: Operator = Operator.BUSES): Map<String, List<LondonBusData.BusStopPass>> {
@@ -1935,12 +1991,14 @@ class Registry {
         co: Operator,
         now: Long,
         downstreamPaths: Set<List<String>>,
-        branchStops: Set<String>
+        branchStops: Set<String>,
+        skippedStops: List<String>,
+        platformUnconfirmed: Boolean
     ): ETALineEntry {
         val minutes = (prediction.expectedArrival - now).coerceAtLeast(0) / 60.0
         val rounded = minutes.roundToInt().toLong()
         val unit = minuteUnit(rounded)
-        val platforms = prediction.platformLabels
+        val platforms = if (platformUnconfirmed) emptyList() else prediction.platformLabels
         val color = co.getColor(route.routeNumber, 0xFF333333)
         val lineColor = Colored(color, if (color == 0xFF000000) 0xFFFFFFFF else color)
         val platform = buildFormattedString {
@@ -1980,8 +2038,12 @@ class Registry {
             }
         }
         val shortText = if (rounded <= 1) ETAShortText("Arr.", "") else ETAShortText(rounded.toString(), unit)
+        val remark = buildList {
+            if (platformUnconfirmed) add("Platform unconfirmed")
+            if (skippedStops.isNotEmpty()) add("Not stopping at ${skippedStops.joinToString(", ")}")
+        }.joinToString(" · ")
         return ETALineEntry.etaEntry(
-            ETALineEntryText.rail(platform, destination, time, "".asFormattedText()),
+            ETALineEntryText.rail(platform, destination, time, remark.asFormattedText()),
             shortText, platforms.mapNotNull(String::toIntOrNull), route.routeNumber, minutes, rounded,
             platformLabels = platforms,
             expectedArrivalEpochSeconds = prediction.expectedArrival

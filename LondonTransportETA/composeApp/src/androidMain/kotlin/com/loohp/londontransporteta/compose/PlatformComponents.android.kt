@@ -125,6 +125,7 @@ import androidx.compose.material.icons.outlined.Streetview
 import androidx.compose.material.icons.outlined.SwipeRightAlt
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.Tablet
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TextRotationNone
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Train
@@ -313,6 +314,7 @@ actual inline val PlatformIcons.Outlined.Streetview: Painter @Composable get() =
 actual inline val PlatformIcons.Outlined.SwipeRightAlt: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.SwipeRightAlt)
 actual inline val PlatformIcons.Outlined.SyncAlt: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.SyncAlt)
 actual inline val PlatformIcons.Outlined.Tablet: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.Tablet)
+actual inline val PlatformIcons.Outlined.TextFields: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.TextFields)
 actual inline val PlatformIcons.Outlined.TextRotationNone: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.TextRotationNone)
 actual inline val PlatformIcons.Outlined.Timer: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.Timer)
 actual inline val PlatformIcons.Outlined.Train: Painter @Composable get() = rememberVectorPainter(Icons.Outlined.Train)

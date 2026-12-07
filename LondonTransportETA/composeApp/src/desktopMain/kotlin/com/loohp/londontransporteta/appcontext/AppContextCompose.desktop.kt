@@ -100,6 +100,8 @@ fun setFirebaseLogImpl(handler: (String, AppBundle) -> Unit) {
 @Stable
 open class AppContextComposeDesktop internal constructor() : AppContextCompose {
 
+    override val londonCatalogueBaseUrl: String = "https://data.londontransporteta.co.uk/"
+
     override val packageName: String
         get() = versionImpl.invoke().first
 
@@ -186,8 +188,7 @@ open class AppContextComposeDesktop internal constructor() : AppContextCompose {
     }
 
     override fun hasConnection(): Boolean {
-        val base = londonCatalogueBaseUrl ?: return false
-        return runBlocking(Dispatchers.IO) { isReachable("${base.trimEnd('/')}/manifest.json") }
+        return runBlocking(Dispatchers.IO) { isReachable("${londonCatalogueBaseUrl.trimEnd('/')}/manifest.json") }
     }
 
     override fun currentBackgroundRestrictions(): BackgroundRestrictionType {
