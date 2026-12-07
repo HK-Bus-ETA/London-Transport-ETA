@@ -38,7 +38,7 @@ extension FormattedText {
     
     func asAttributedString(defaultFontSize: CGFloat, defaultWeight: UIFont.Weight = .regular) -> AttributedString {
         let attributedString = NSMutableAttributedString(string: self.string)
-        attributedString.addAttribute(.font, value: UIFont.systemFont(ofSize: defaultFontSize, weight: defaultWeight), range: NSRange(location: 0, length: attributedString.string.unicodeScalars.map { $0.value > 0xFFFF ? 2 : 1 }.reduce(0, +)))
+        attributedString.addAttribute(.font, value: UIFont.metropolitan(ofSize: defaultFontSize, weight: defaultWeight), range: NSRange(location: 0, length: attributedString.string.unicodeScalars.map { $0.value > 0xFFFF ? 2 : 1 }.reduce(0, +)))
         var index = 0
         for obj in self.content {
             let textContent = obj
@@ -59,7 +59,7 @@ extension FormattedText {
                     attributedString.addAttribute(.foregroundColor, value: colorStyle.darkThemeColor.asUIColor(), range: range)
                 }
             }
-            attributedString.addAttribute(.font, value: UIFont.systemFont(ofSize: defaultFontSize * sizeMultiplier, weight: bold ? .bold : .regular), range: range)
+            attributedString.addAttribute(.font, value: UIFont.metropolitan(ofSize: defaultFontSize * sizeMultiplier, weight: bold ? .bold : .regular), range: range)
         }
         return AttributedString(attributedString)
     }
@@ -77,9 +77,9 @@ extension String {
         if fontSize != nil {
             let font: UIFont
             if weight == nil {
-                font = UIFont.systemFont(ofSize: fontSize!)
+                font = UIFont.metropolitan(ofSize: fontSize!)
             } else {
-                font = UIFont.systemFont(ofSize: fontSize!, weight: weight!)
+                font = UIFont.metropolitan(ofSize: fontSize!, weight: weight!)
             }
             attributedString.addAttribute(.font, value: font, range: range)
         }

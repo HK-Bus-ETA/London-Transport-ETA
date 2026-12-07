@@ -21,28 +21,19 @@
 package com.loohp.londontransporteta.theme
 
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Typography
+import com.loohp.londontransporteta.R
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-        body1 = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 16.sp
-        )
-        /* Other default text styles to override
-    button = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.W500,
-        fontSize = 14.sp
-    ),
-    caption = TextStyle(
-        fontFamily = FontFamily.Default,
+private val metropolitanFontFamily = FontFamily(Font(R.font.metropolitan_line_regular))
+
+internal fun appTypography(useMetropolitanFont: Boolean) = Typography(
+    defaultFontFamily = if (useMetropolitanFont) metropolitanFontFamily else FontFamily.Default,
+    body1 = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp
+        fontSize = 16.sp
     )
-    */
 )

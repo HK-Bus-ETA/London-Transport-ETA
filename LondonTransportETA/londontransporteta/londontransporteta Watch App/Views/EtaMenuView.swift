@@ -96,12 +96,12 @@ struct EtaMenuView: AppScreenView {
                     OpenOnMapsButton(stopName: stop.name, lat: stop.location.lat, lng: stop.location.lng)
                     Spacer().frame(fixedSize: 10.scaled(appContext))
                     Text("Set Favourite Routes")
-                        .font(.system(size: 14.scaled(appContext, true)))
+                        .font(.metropolitan(size: 14.scaled(appContext, true)))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 20.scaled(appContext))
                     Text("Route stops can be used in Tiles")
-                        .font(.system(size: 10.scaled(appContext, true)))
+                        .font(.metropolitan(size: 10.scaled(appContext, true)))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 20.scaled(appContext))
@@ -113,7 +113,7 @@ struct EtaMenuView: AppScreenView {
                         selectedGroup = index + 1 >= favouriteRouteStops.state.count ? favouriteRouteStops.state.first!.name : favouriteRouteStops.state[index + 1].name
                     }) {
                         Text(selectedGroup.get(language: Shared().language))
-                            .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                            .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                             .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                     }
                     .frame(width: 160.scaled(appContext), height: 35.scaled(appContext))
@@ -157,7 +157,7 @@ struct EtaMenuView: AppScreenView {
                     }
                 }.frame(maxHeight: .infinity)
                 Text("Open Stop Location on Maps")
-                    .font(.system(size: 14.5.scaled(appContext, true), weight: .bold))
+                    .font(.metropolitan(size: 14.5.scaled(appContext, true), weight: .bold))
                     .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                     .lineLimit(2)
                     .lineSpacing(0)
@@ -203,7 +203,7 @@ struct EtaMenuView: AppScreenView {
                     }
                 }.frame(maxHeight: .infinity)
                 Text("Find Nearby Interchanges")
-                    .font(.system(size: 14.5.scaled(appContext, true), weight: .bold))
+                    .font(.metropolitan(size: 14.5.scaled(appContext, true), weight: .bold))
                     .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                     .lineLimit(2)
                     .lineSpacing(0)
@@ -261,7 +261,7 @@ struct EtaMenuView: AppScreenView {
                     }
                 }.frame(maxHeight: .infinity)
                 Text(alreadySet ? ("Added This Route Stop") : ("Add This Route Stop"))
-                    .font(.system(size: 14.5.scaled(appContext, true), weight: .bold))
+                    .font(.metropolitan(size: 14.5.scaled(appContext, true), weight: .bold))
                     .foregroundColor(colorInt(0xFFFFFFFF).asColor().adjustBrightness(percentage: alreadySet ? 0.5 : 1))
                     .lineLimit(2)
                     .lineSpacing(0)
@@ -309,7 +309,7 @@ struct EtaMenuView: AppScreenView {
                     }
                 }.frame(maxHeight: .infinity)
                 Text(alreadySet ? ("Added Any Closest Stop on This Route") : ("Add Any Closes Stop on Route"))
-                    .font(.system(size: 14.5.scaled(appContext, true), weight: .bold))
+                    .font(.metropolitan(size: 14.5.scaled(appContext, true), weight: .bold))
                     .foregroundColor(colorInt(0xFFFFFFFF).asColor().adjustBrightness(percentage: alreadySet ? 0.5 : 1))
                     .lineLimit(2)
                     .lineSpacing(0)

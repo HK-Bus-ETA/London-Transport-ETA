@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9A1B8B5C642A44B995B4EC6C /* metropolitan-line-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */; };
+		9A1B8B5C642A44B995B4EC6A /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
 		811143C32BD582C2004E9DDD /* MathUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811143C02BD582C2004E9DDD /* MathUtils.swift */; };
 		811143C52BD582C2004E9DDD /* ColorUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811143C12BD582C2004E9DDD /* ColorUtils.swift */; };
 		811F95D42B78DEF300FC30D6 /* Gzip in Frameworks */ = {isa = PBXBuildFile; productRef = 811F95D32B78DEF300FC30D6 /* Gzip */; };
@@ -189,6 +191,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "metropolitan-line-OFL.txt"; path = "../composeApp/src/commonMain/composeResources/files/metropolitan-line-OFL.txt"; sourceTree = SOURCE_ROOT; };
+		9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "metropolitan_line_regular.ttf"; path = "../composeApp/src/commonMain/composeResources/font/metropolitan_line_regular.ttf"; sourceTree = SOURCE_ROOT; };
 		811143C02BD582C2004E9DDD /* MathUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathUtils.swift; sourceTree = "<group>"; };
 		811143C12BD582C2004E9DDD /* ColorUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorUtils.swift; sourceTree = "<group>"; };
 		811F95D52B79187400FC30D6 /* GoogleService-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -501,6 +505,8 @@
 				81498CF82B7B088A005F0961 /* InfoPlist.strings */,
 				81812AC02B48D0400060A30B /* GoogleService-Info.plist */,
 				81D16B322B36729B003D9817 /* LondonTransportETAWatchApp.swift */,
+				9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */,
+				9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */,
 				81D16B0C2B34CF98003D9817 /* Views */,
 				81D16B0B2B34CF87003D9817 /* Shared */,
 				81D16AF92B348866003D9817 /* Utils */,
@@ -890,6 +896,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				81D16AC12B33C21F003D9817 /* Preview Assets.xcassets in Resources */,
+				9A1B8B5C642A44B995B4EC6C /* metropolitan-line-OFL.txt in Resources */,
+				9A1B8B5C642A44B995B4EC6A /* metropolitan_line_regular.ttf in Resources */,
 				81498D002B7B0BE4005F0961 /* InfoPlist.strings in Resources */,
 				81D16ABE2B33C21F003D9817 /* Assets.xcassets in Resources */,
 				81812AC12B48D0400060A30B /* GoogleService-Info.plist in Resources */,
@@ -1575,7 +1583,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = "$(ARCHS_STANDARD)";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				BUILD_NUMBER = 11;
+				BUILD_NUMBER = 12;
 				BUILD_VERSION = 1.0.0;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -1644,7 +1652,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = "$(ARCHS_STANDARD)";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				BUILD_NUMBER = 11;
+				BUILD_NUMBER = 12;
 				BUILD_VERSION = 1.0.0;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;

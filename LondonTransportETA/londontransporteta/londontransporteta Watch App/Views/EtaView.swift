@@ -114,7 +114,7 @@ struct EtaView: AppScreenView {
                         }
                     }) {
                         Image(systemName: "arrow.left")
-                            .font(.system(size: 17.scaled(appContext, true)))
+                            .font(.metropolitan(size: 17.scaled(appContext, true)))
                             .foregroundColor(index > 1 ? colorInt(0xFFFFFFFF).asColor() : colorInt(0xFF494949).asColor())
                     }
                     .frame(width: 25.scaled(appContext), height: 25.scaled(appContext))
@@ -139,7 +139,7 @@ struct EtaView: AppScreenView {
                         appContext.startActivity(appIntent: newAppIntent(appContext, AppScreen.etaMenu, data))
                     }) {
                         Text("More")
-                            .font(.system(size: 17.scaled(appContext, true)))
+                            .font(.metropolitan(size: 17.scaled(appContext, true)))
                     }
                     .frame(width: 65.scaled(appContext), height: 25.scaled(appContext))
                     .clipShape(RoundedRectangle(cornerRadius: 25))
@@ -166,7 +166,7 @@ struct EtaView: AppScreenView {
                         }
                     }) {
                         Image(systemName: "arrow.right")
-                            .font(.system(size: 17.scaled(appContext, true)))
+                            .font(.metropolitan(size: 17.scaled(appContext, true)))
                             .foregroundColor(index < stopList.count ? colorInt(0xFFFFFFFF).asColor() : colorInt(0xFF494949).asColor())
                     }
                     .frame(width: 25.scaled(appContext), height: 25.scaled(appContext))
@@ -220,7 +220,7 @@ struct EtaView: AppScreenView {
         let text = Shared().getResolvedText(lines, seq: seq.asInt32(), etaDisplayMode: etaDisplayMode, context: appContext).asAttributedString(defaultFontSize: max(baseSize.scaled(appContext), baseSize.scaled(appContext, seq == 1)))
         return MarqueeText(
             text: text,
-            font: UIFont.systemFont(ofSize: baseSize.scaled(appContext, true)),
+            font: UIFont.metropolitan(ofSize: baseSize.scaled(appContext, true)),
             startDelay: 2,
             alignment: .center
         )

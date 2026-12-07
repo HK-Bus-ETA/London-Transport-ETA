@@ -25,7 +25,7 @@ struct TitleView: AppScreenView {
                 appContext.startActivity(appIntent: newAppIntent(appContext, AppScreen.search))
             }) {
                 Text("Search Routes")
-                    .font(.system(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
+                    .font(.metropolitan(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { colorInt(0xFF1A1A1A).asColor() }
             }
@@ -36,7 +36,7 @@ struct TitleView: AppScreenView {
                 appContext.startActivity(appIntent: newAppIntent(appContext, AppScreen.nearby))
             }) {
                 Text("Nearby Routes")
-                    .font(.system(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
+                    .font(.metropolitan(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { colorInt(0xFF1A1A1A).asColor() }
             }
@@ -49,11 +49,11 @@ struct TitleView: AppScreenView {
                 }) {
                     if belowWidgetVersion {
                         Image(systemName: "gearshape.fill")
-                            .font(.system(size: min(22.scaled(appContext, true), 24.scaled(appContext))))
+                            .font(.metropolitan(size: min(22.scaled(appContext, true), 24.scaled(appContext))))
                             .foregroundColor(.white)
                     } else {
                         Text("Settings")
-                            .font(.system(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
+                            .font(.metropolitan(size: min(22.scaled(appContext, true), 24.scaled(appContext)), weight: .bold))
                     }
                 }
                 .frame(height: 53.0.scaled(appContext))
@@ -69,7 +69,7 @@ struct TitleView: AppScreenView {
                     appContext.startActivity(appIntent: newAppIntent(appContext, AppScreen.fav))
                 }) {
                     Image(systemName: "star.fill")
-                        .font(.system(size: min(22.scaled(appContext, true), 24.scaled(appContext))))
+                        .font(.metropolitan(size: min(22.scaled(appContext, true), 24.scaled(appContext))))
                         .foregroundColor(.yellow)
                 }
                 .frame(width: 55.0.scaled(appContext), height: 53.0.scaled(appContext))
@@ -86,7 +86,7 @@ struct TitleView: AppScreenView {
                         appContext.finishAffinity()
                     }) {
                         Image(systemName: "info.circle.fill")
-                            .font(.system(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
+                            .font(.metropolitan(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
                             .foregroundColor(.red)
                     }
                     .frame(width: 55.0.scaled(appContext), height: 53.0.scaled(appContext))
@@ -111,9 +111,9 @@ struct TitleView: AppScreenView {
                     }
                 } else {
                     Text("London Transport ETA")
-                        .font(.system(size: 12.scaled(appContext)))
+                        .font(.metropolitan(size: 12.scaled(appContext)))
                     Text("v\(appContext.versionName) (\(appContext.versionCode.description)) @loohpjames")
-                        .font(.system(size: 11.scaled(appContext))).padding(.bottom)
+                        .font(.metropolitan(size: 11.scaled(appContext))).padding(.bottom)
                 }
             }
             .frame(height: 26.scaled(appContext, true))

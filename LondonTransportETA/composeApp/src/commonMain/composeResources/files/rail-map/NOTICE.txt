@@ -7,3 +7,5 @@ The original SVG is included. London Transport ETA prepares an SVG for
 display with its text outlined, makes fare zones and step-free markers always visible, and removes
 toggles, the header, map keys and information links. The app adds station selection and
 service overlays using Transport for London data.
+
+In this preview, the station and River Thames labels use Metropolitan Line Regular.

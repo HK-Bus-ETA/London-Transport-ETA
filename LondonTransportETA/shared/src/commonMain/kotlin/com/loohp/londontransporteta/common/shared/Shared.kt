@@ -243,6 +243,7 @@ object Shared {
     var disableNavBarQuickActions = false
     var useExperimentalData = false
     var disableBoldDest = false
+    val useMetropolitanFont = MutableStateFlow(true).wrap()
     var receiveAlerts = false
 
 

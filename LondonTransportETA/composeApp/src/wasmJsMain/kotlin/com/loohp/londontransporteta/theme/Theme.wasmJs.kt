@@ -23,7 +23,6 @@ package com.loohp.londontransporteta.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -36,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
@@ -45,18 +43,13 @@ import androidx.compose.ui.text.style.LineHeightStyle.Alignment
 import androidx.compose.ui.text.style.LineHeightStyle.Mode
 import androidx.compose.ui.text.style.LineHeightStyle.Trim
 import com.loohp.londontransporteta.common.utils.IO
-import com.loohp.londontransporteta.common.utils.asImmutableList
 import com.loohp.londontransporteta.setThemeColor
 import com.loohp.londontransporteta.utils.FontResource
 import com.materialkolor.dynamicColorScheme
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.FontResource
 import org.jetbrains.compose.resources.ResourceEnvironment
 import org.jetbrains.compose.resources.getFontResourceBytes
@@ -95,37 +88,6 @@ private val emojiFont = listOf(
 )
 
 @Composable
-private fun rememberLoadFontFamilyEmitGradually(environment: ResourceEnvironment, fontEntries: Collection<WebFontEntry>): State<FontFamily?> {
-    var fonts: ImmutableList<Font> by remember { mutableStateOf(persistentListOf()) }
-    val fontFamilyState: MutableState<FontFamily?> = remember { mutableStateOf(null) }
-    var fontFamily by fontFamilyState
-
-    LaunchedEffect (Unit) {
-        for ((identity, weight) in fontEntries) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val font = Font(
-                        identity = identity,
-                        data = FontResource("fonts/$identity.ttf").readBytes(environment),
-                        weight = weight
-                    )
-                    val newFonts = (fonts + font).asImmutableList()
-                    val newFontFamily = FontFamily(newFonts)
-                    withContext(Dispatchers.Main) {
-                        fonts = newFonts
-                        fontFamily = newFontFamily
-                    }
-                } catch (e: Throwable) {
-                    e.printStackTrace()
-                }
-            }
-        }
-    }
-
-    return fontFamilyState
-}
-
-@Composable
 private fun rememberLoadFontFamilyEmitOnComplete(environment: ResourceEnvironment, fontEntries: Collection<WebFontEntry>): State<FontFamily?> {
     val fontFamilyState: MutableState<FontFamily?> = remember { mutableStateOf(null) }
     var fontFamily by fontFamilyState
@@ -147,34 +109,10 @@ private fun rememberLoadFontFamilyEmitOnComplete(environment: ResourceEnvironmen
                 })
             }
         }.awaitAll()
-        fontFamily = FontFamily(fonts.filterNotNull())
+        fontFamily = fonts.filterNotNull().takeIf { it.isNotEmpty() }?.let(::FontFamily)
     }
 
     return fontFamilyState
-}
-
-fun Typography.applyFontFamily(fontFamily: FontFamily): Typography {
-    return Typography(
-        displayLarge = displayLarge.copy(fontFamily = fontFamily),
-        displayMedium = displayMedium.copy(fontFamily = fontFamily),
-        displaySmall = displaySmall.copy(fontFamily = fontFamily),
-
-        headlineLarge = headlineLarge.copy(fontFamily = fontFamily),
-        headlineMedium = headlineMedium.copy(fontFamily = fontFamily),
-        headlineSmall = headlineSmall.copy(fontFamily = fontFamily),
-
-        titleLarge = titleLarge.copy(fontFamily = fontFamily),
-        titleMedium = titleMedium.copy(fontFamily = fontFamily),
-        titleSmall = titleSmall.copy(fontFamily = fontFamily),
-
-        bodyLarge = bodyLarge.copy(fontFamily = fontFamily),
-        bodyMedium = bodyMedium.copy(fontFamily = fontFamily),
-        bodySmall = bodySmall.copy(fontFamily = fontFamily),
-
-        labelLarge = labelLarge.copy(fontFamily = fontFamily),
-        labelMedium = labelMedium.copy(fontFamily = fontFamily),
-        labelSmall = labelSmall.copy(fontFamily = fontFamily)
-    )
 }
 
 suspend inline fun FontResource.readBytes(environment: ResourceEnvironment): ByteArray {
@@ -194,21 +132,20 @@ fun resolveColorScheme(useDarkTheme: Boolean, customColor: Color?): ColorScheme 
 actual fun AppTheme(
     useDarkTheme: Boolean,
     customColor: Color?,
+    useMetropolitanFont: Boolean,
     content: @Composable () -> Unit
 ) {
     val environment = rememberResourceEnvironment()
     val colorScheme = resolveColorScheme(useDarkTheme, customColor)
     val fontFamilyResolver = LocalFontFamilyResolver.current
-    val platformTypography = MaterialTheme.typography
+    val typography = MaterialTheme.typography.applyFontFamily(appFontFamily(useMetropolitanFont = true))
 
-    val loadedTcFont by rememberLoadFontFamilyEmitGradually(environment, tcFonts)
+    val loadedTcFont by rememberLoadFontFamilyEmitOnComplete(environment, tcFonts)
     val loadedEmojiFont by rememberLoadFontFamilyEmitOnComplete(environment, emojiFont)
     val loadedScFont by rememberLoadFontFamilyEmitOnComplete(environment, scFonts)
 
-    var appliedTypography: Typography? by remember { mutableStateOf(null) }
-
     LaunchedEffect (loadedTcFont) {
-        loadedTcFont?.apply { appliedTypography = platformTypography.applyFontFamily(this) }
+        loadedTcFont?.let { fontFamilyResolver.preload(it) }
     }
     LaunchedEffect (loadedEmojiFont) {
         loadedEmojiFont?.apply { fontFamilyResolver.preload(this) }
@@ -220,16 +157,14 @@ actual fun AppTheme(
         setThemeColor(colorScheme.primaryContainer.toArgb(), useDarkTheme)
     }
 
-    appliedTypography?.let {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = it,
-            content = {
-                ProvideTextStyle(
-                    value = TextStyle(lineHeightStyle = LineHeightStyle(alignment = Alignment.Proportional, trim = Trim.None, mode = Mode.Fixed)),
-                    content = content
-                )
-            }
-        )
-    }
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = typography,
+        content = {
+            ProvideTextStyle(
+                value = TextStyle(lineHeightStyle = LineHeightStyle(alignment = Alignment.Proportional, trim = Trim.None, mode = Mode.Fixed)),
+                content = content
+            )
+        }
+    )
 }

@@ -286,7 +286,7 @@ struct ListStopsView: AppScreenView {
                         .frame(width: CGFloat(row.width) / 2, alignment: .leading)
                 } else if let closure {
                     Image(systemName: "exclamationmark")
-                        .font(.system(size: 12.scaled(appContext, true), weight: .semibold))
+                        .font(.metropolitan(size: 12.scaled(appContext, true), weight: .semibold))
                         .foregroundColor(.black)
                         .frame(width: 20.scaled(appContext), height: 20.scaled(appContext))
                         .background(Circle().fill(LondonBusStopClosures.shared.MARKER_COLOR.asColor()))
@@ -295,12 +295,12 @@ struct ListStopsView: AppScreenView {
                 } else {
                     Text("\(stopNumber).")
                         .frame(width: 37.scaled(appContext), alignment: .leading)
-                        .font(.system(size: 18.scaled(appContext, true), weight: isClosest ? .bold : .regular))
+                        .font(.metropolitan(size: 18.scaled(appContext, true), weight: isClosest ? .bold : .regular))
                         .foregroundColor(color)
                 }
                 UserMarqueeText(
                     text: stopData.stop.remarkedName.get(language: Shared().language).asAttributedString(defaultFontSize: 18.scaled(appContext, true), defaultWeight: isClosest ? .bold : .regular).withBusStopClosure(closure),
-                    font: UIFont.systemFont(ofSize: 18.scaled(appContext, true), weight: isClosest ? .bold : .regular),
+                    font: UIFont.metropolitan(ofSize: 18.scaled(appContext, true), weight: isClosest ? .bold : .regular),
                     marqueeStartDelay: 2,
                     marqueeAlignment: .bottomLeading
                 )
@@ -346,11 +346,11 @@ struct ListStopETAView: View {
                     if !(0..<60).contains(eta.nextScheduledBus) {
                         if eta.isRailEndOfLine {
                             Image(systemName: "arrow.forward.to.line.circle")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         } else {
                             Image(systemName: "clock")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         }
                     } else {

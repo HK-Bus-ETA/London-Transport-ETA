@@ -21,15 +21,21 @@
 package com.loohp.londontransporteta.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.wear.compose.material.MaterialTheme
+import com.loohp.londontransporteta.common.shared.Shared
 
 @Composable
 fun LondonTransportETATheme(
     content: @Composable () -> Unit
 ) {
+    val useMetropolitanFont by Shared.useMetropolitanFont.collectAsState()
+    val typography = remember(useMetropolitanFont) { appTypography(useMetropolitanFont) }
     MaterialTheme(
         colors = wearColorPalette,
-        typography = Typography,
+        typography = typography,
         content = content
     )
 }

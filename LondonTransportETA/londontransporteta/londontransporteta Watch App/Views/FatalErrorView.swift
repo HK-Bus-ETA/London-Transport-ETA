@@ -24,12 +24,12 @@ struct FatalErrorView: AppScreenView {
         VStack(alignment: .center) {
             Text(en ?? "Fatal Error Occurred")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 16.scaled(appContext, true), weight: .bold))
+                .font(.metropolitan(size: 16.scaled(appContext, true), weight: .bold))
             if en == nil {
                 Spacer().frame(fixedSize: 2.scaled(appContext))
                 Text("Bus route data might be corrupted\nClick reload to refresh")
                     .multilineTextAlignment(.center)
-                    .font(.system(size: 11.scaled(appContext, true)))
+                    .font(.metropolitan(size: 11.scaled(appContext, true)))
             }
             Spacer().frame(fixedSize: 10.scaled(appContext))
             Button(action: {

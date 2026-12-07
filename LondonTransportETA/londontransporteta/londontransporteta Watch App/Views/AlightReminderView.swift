@@ -31,7 +31,7 @@ struct AlightReminderView: AppScreenView {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(service!.titleTrailing)
                     .multilineTextAlignment(.center)
-                    .font(.system(size: 13.scaled(appContext, true)))
+                    .font(.metropolitan(size: 13.scaled(appContext, true)))
                     .fixedSize(horizontal: false, vertical: true)
                 let textSize: CGFloat = 22.scaled(appContext, true)
                 let text = {
@@ -39,11 +39,11 @@ struct AlightReminderView: AppScreenView {
                 }()
                 Text(text)
                     .multilineTextAlignment(.center)
-                    .font(.system(size: textSize))
+                    .font(.metropolitan(size: textSize))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(service!.content)
                     .multilineTextAlignment(.center)
-                    .font(.system(size: 13.scaled(appContext, true)))
+                    .font(.metropolitan(size: 13.scaled(appContext, true)))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer().frame(fixedSize: 2)
                 if !ambientMode {

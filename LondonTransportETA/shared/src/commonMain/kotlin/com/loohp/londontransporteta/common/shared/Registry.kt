@@ -338,6 +338,7 @@ class Registry {
         Shared.color = PREFERENCES!!.color
         Shared.disableMarquee = PREFERENCES!!.disableMarquee
         Shared.disableBoldDest = PREFERENCES!!.disableBoldDest
+        Shared.useMetropolitanFont.value = PREFERENCES!!.useMetropolitanFont
         Shared.receiveAlerts = PREFERENCES!!.receiveAlerts
         Shared.historyEnabled = PREFERENCES!!.historyEnabled
         Shared.showRouteMap = PREFERENCES!!.showRouteMap
@@ -458,6 +459,12 @@ class Registry {
     fun setDisableMarquee(disableMarquee: Boolean, context: AppContext) {
         Shared.disableMarquee = disableMarquee
         PREFERENCES!!.disableMarquee = disableMarquee
+        savePreferences(context)
+    }
+
+    fun setUseMetropolitanFont(useMetropolitanFont: Boolean, context: AppContext) {
+        Shared.useMetropolitanFont.value = useMetropolitanFont
+        PREFERENCES!!.useMetropolitanFont = useMetropolitanFont
         savePreferences(context)
     }
 
@@ -678,6 +685,7 @@ class Registry {
         Shared.lastNearbyLocation = PREFERENCES!!.lastNearbyLocation
         Shared.disableMarquee = PREFERENCES!!.disableMarquee
         Shared.disableBoldDest = PREFERENCES!!.disableBoldDest
+        Shared.useMetropolitanFont.value = PREFERENCES!!.useMetropolitanFont
         Shared.receiveAlerts = PREFERENCES!!.receiveAlerts
         Shared.historyEnabled = PREFERENCES!!.historyEnabled
         Shared.showRouteMap = PREFERENCES!!.showRouteMap

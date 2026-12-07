@@ -55,7 +55,7 @@ struct EtaTileConfigurationView: AppScreenView {
                             selectedGroup = index + 1 >= favouriteRouteStops.state.count ? favouriteRouteStops.state.first!.name : favouriteRouteStops.state[index + 1].name
                         }) {
                             Text(selectedGroup.get(language: Shared().language))
-                                .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                                .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                                 .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                         }
                         .frame(width: 160.scaled(appContext), height: 35.scaled(appContext))
@@ -95,7 +95,7 @@ struct EtaTileConfigurationView: AppScreenView {
                         appContext.finish()
                     }) {
                         Text("Confirm")
-                            .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                            .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                             .foregroundColor(colorInt(!selectStates.isEmpty ? 0xFF62FF00 : 0xFF444444).asColor())
                     }
                     .disabled(selectStates.isEmpty)
@@ -180,12 +180,12 @@ struct EtaTileConfigurationView: AppScreenView {
                             }
                         if selectState.selected {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                                .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                                 .frame(width: 17.scaled(appContext), height: 17.scaled(appContext))
                                 .foregroundColor((selectState == SelectMode.primary ? colorInt(0xFF4CFF00).asColor() : colorInt(0xFFFF8400).asColor()).adjustBrightness(percentage: enabled ? 1.0 : 0.5))
                         } else {
                             Text("\(numIndex)")
-                                .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                                .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                                 .foregroundColor(colorInt(0xFFFFFF00).asColor().adjustBrightness(percentage: enabled ? 1.0 : 0.5))
                         }
                     }
@@ -219,7 +219,7 @@ struct EtaTileConfigurationView: AppScreenView {
                     VStack(alignment: .leading, spacing: 0) {
                         UserMarqueeText(
                             text: mainText,
-                            font: UIFont.systemFont(ofSize: 19.scaled(appContext, true), weight: .bold),
+                            font: UIFont.metropolitan(ofSize: 19.scaled(appContext, true), weight: .bold),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .bottomLeading
                         )
@@ -227,7 +227,7 @@ struct EtaTileConfigurationView: AppScreenView {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         UserMarqueeText(
                             text: routeText,
-                            font: UIFont.systemFont(ofSize: 17.scaled(appContext, true)),
+                            font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true)),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .bottomLeading
                         )
@@ -236,7 +236,7 @@ struct EtaTileConfigurationView: AppScreenView {
                         Spacer().frame(fixedSize: 3.scaled(appContext))
                         UserMarqueeText(
                             text: subText,
-                            font: UIFont.systemFont(ofSize: 14.scaled(appContext, true)),
+                            font: UIFont.metropolitan(ofSize: 14.scaled(appContext, true)),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .bottomLeading
                         )

@@ -42,31 +42,31 @@ struct NearbyView: AppScreenView {
         VStack(alignment: .center, spacing: 5.scaled(appContext)) {
             if noNearby {
                 Text("There are no nearby bus stops")
-                    .font(.system(size: 20.scaled(appContext, true)))
+                    .font(.metropolitan(size: 20.scaled(appContext, true)))
                     .frame(alignment: .center)
                     .multilineTextAlignment(.center)
                 Text("Nearest Stop: \(closestStop!.name.en) (\(Int(closesDistance! * 1000).formattedWithDecimalSeparator())m)")
-                    .font(.system(size: 13.scaled(appContext, true)))
+                    .font(.metropolitan(size: 13.scaled(appContext, true)))
                     .frame(alignment: .center)
                     .multilineTextAlignment(.center)
             } else if failed {
                 Text("Unable to read your location")
-                    .font(.system(size: 20.scaled(appContext, true)))
+                    .font(.metropolitan(size: 20.scaled(appContext, true)))
                     .frame(alignment: .center)
                     .multilineTextAlignment(.center)
                 Text("Please check whether your GPS is enabled")
-                    .font(.system(size: 15.scaled(appContext, true)))
+                    .font(.metropolitan(size: 15.scaled(appContext, true)))
                     .frame(alignment: .center)
                     .multilineTextAlignment(.center)
             } else {
                 if location == nil {
                     Text("Locating...")
-                        .font(.system(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
+                        .font(.metropolitan(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
                         .frame(alignment: .center)
                         .multilineTextAlignment(.center)
                 } else {
                     Text("Searching Nearby...")
-                        .font(.system(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
+                        .font(.metropolitan(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
                         .frame(alignment: .center)
                         .multilineTextAlignment(.center)
                 }

@@ -24,8 +24,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import com.materialkolor.dynamicColorScheme
 import com.slapps.cupertino.theme.CupertinoTheme
+import com.slapps.cupertino.theme.Typography as CupertinoTypography
 import com.slapps.cupertino.theme.darkColorScheme
 import com.slapps.cupertino.theme.lightColorScheme
 
@@ -42,15 +44,34 @@ fun resolveColorScheme(useDarkTheme: Boolean, customColor: Color?): ColorScheme 
 actual fun AppTheme(
     useDarkTheme: Boolean,
     customColor: Color?,
+    useMetropolitanFont: Boolean,
     content: @Composable () -> Unit
 ) {
+    val fontFamily = appFontFamily(useMetropolitanFont)
     MaterialTheme(
         colorScheme = resolveColorScheme(useDarkTheme, customColor),
-        typography = MaterialTheme.typography,
+        typography = MaterialTheme.typography.applyFontFamily(fontFamily),
     ) {
         CupertinoTheme(
             colorScheme = if (!useDarkTheme) lightColorScheme() else darkColorScheme(),
+            typography = CupertinoTypography().applyFontFamily(fontFamily),
             content = content
         )
     }
+}
+
+private fun CupertinoTypography.applyFontFamily(fontFamily: FontFamily): CupertinoTypography {
+    return copy(
+        largeTitle = largeTitle.copy(fontFamily = fontFamily),
+        title1 = title1.copy(fontFamily = fontFamily),
+        title2 = title2.copy(fontFamily = fontFamily),
+        title3 = title3.copy(fontFamily = fontFamily),
+        headline = headline.copy(fontFamily = fontFamily),
+        body = body.copy(fontFamily = fontFamily),
+        callout = callout.copy(fontFamily = fontFamily),
+        subhead = subhead.copy(fontFamily = fontFamily),
+        footnote = footnote.copy(fontFamily = fontFamily),
+        caption1 = caption1.copy(fontFamily = fontFamily),
+        caption2 = caption2.copy(fontFamily = fontFamily),
+    )
 }

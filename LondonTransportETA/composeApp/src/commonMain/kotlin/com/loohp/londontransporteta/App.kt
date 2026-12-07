@@ -260,9 +260,11 @@ fun App(onReady: (() -> Unit)? = null) {
                 }
             }
 
+            val useMetropolitanFont by Shared.useMetropolitanFont.collectAsStateMultiplatform()
             AppTheme(
                 useDarkTheme = Shared.theme.isDarkMode,
-                customColor = Shared.color?.let { Color(it) }
+                customColor = Shared.color?.let { Color(it) },
+                useMetropolitanFont = useMetropolitanFont
             ) {
                 LaunchedEffect (Unit) {
                     onReady?.invoke()

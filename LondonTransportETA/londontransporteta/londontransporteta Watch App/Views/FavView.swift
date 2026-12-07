@@ -48,7 +48,7 @@ struct FavView: AppScreenView {
                         .autoResizing(maxSize: 23.scaled(appContext, true), weight: .bold)
                     Spacer().frame(height: 5.scaled(appContext))
                     Text("Routes can be displayed in Tiles")
-                        .font(.system(size: 10.scaled(appContext, true)))
+                        .font(.metropolitan(size: 10.scaled(appContext, true)))
                         .foregroundColor(colorInt(0xFFFFFFFF).asColor().adjustBrightness(percentage: ambientMode ? 0.7 : 1))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 20.scaled(appContext))
@@ -61,7 +61,7 @@ struct FavView: AppScreenView {
                         }) {
                             Text("Route List View")
                                 .foregroundColor(colorInt(0xFFFFFFFF).asColor().adjustBrightness(percentage: ambientMode ? 0.7 : 1))
-                                .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                                .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                         }
                         .frame(width: 160.scaled(appContext), height: 35.scaled(appContext))
                         .clipShape(RoundedRectangle(cornerRadius: 25))
@@ -81,7 +81,7 @@ struct FavView: AppScreenView {
                     }) {
                         UserMarqueeText(
                             text: selectedGroup.get(language: Shared().language),
-                            font: UIFont.systemFont(ofSize: 17.scaled(appContext, true), weight: .bold),
+                            font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true), weight: .bold),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .center
                         )
@@ -203,7 +203,7 @@ struct FavView: AppScreenView {
                                     .foregroundColor(colorInt(0xFFFF0000).asColor())
                             } else {
                                 Text("\(numIndex)")
-                                    .font(.system(size: 17.scaled(appContext, true), weight: .bold))
+                                    .font(.metropolitan(size: 17.scaled(appContext, true), weight: .bold))
                                     .foregroundColor(colorInt(0xFFFFFF00).asColor())
                             }
                         }
@@ -257,7 +257,7 @@ struct FavView: AppScreenView {
                     VStack(alignment: .leading, spacing: 0) {
                         UserMarqueeText(
                             text: mainText,
-                            font: UIFont.systemFont(ofSize: 19.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
+                            font: UIFont.metropolitan(ofSize: 19.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .bottomLeading
                         )
@@ -265,11 +265,11 @@ struct FavView: AppScreenView {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text(RouteExtensionsKt.routeDestinationPrefix.get(language: Shared().language))
-                                .font(.system(size: 13.scaled(appContext, true)))
+                                .font(.metropolitan(size: 13.scaled(appContext, true)))
                                 .foregroundColor(.white)
                             UserMarqueeText(
                                 text: routeText,
-                                font: UIFont.systemFont(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
+                                font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
                                 marqueeStartDelay: 2,
                                 marqueeAlignment: .leadingFirstTextBaseline
                             )
@@ -279,7 +279,7 @@ struct FavView: AppScreenView {
                         Spacer().frame(fixedSize: 3.scaled(appContext))
                         UserMarqueeText(
                             text: subText,
-                            font: UIFont.systemFont(ofSize: 14.scaled(appContext, true)),
+                            font: UIFont.metropolitan(ofSize: 14.scaled(appContext, true)),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .leadingFirstTextBaseline
                         )
@@ -397,11 +397,11 @@ struct FavEtaView: View {
                     if !(0..<60).contains(eta.nextScheduledBus) {
                         if eta.isRailEndOfLine {
                             Image(systemName: "arrow.forward.to.line.circle")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         } else {
                             Image(systemName: "clock")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         }
                     } else {

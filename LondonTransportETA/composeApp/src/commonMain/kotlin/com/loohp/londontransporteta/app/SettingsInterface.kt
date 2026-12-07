@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.github.ajalt.colormath.model.RGB
 import com.loohp.londontransporteta.appcontext.compose
+import com.loohp.londontransporteta.appcontext.composePlatform
 import com.loohp.londontransporteta.appcontext.isDarkMode
 import com.loohp.londontransporteta.common.appcontext.AppActiveContext
 import com.loohp.londontransporteta.common.appcontext.AppContext
@@ -243,6 +245,15 @@ fun SettingsInterface(instance: AppActiveContext) {
                     "Enable Text Marquee".asAnnotatedString()
                 }
             )
+            if (!composePlatform.browserEnvironment) {
+                val useMetropolitanFont by Shared.useMetropolitanFont.collectAsState()
+                SettingsRow(
+                    onClick = { Registry.getInstance(instance).setUseMetropolitanFont(!useMetropolitanFont, instance) },
+                    icon = PlatformIcons.Outlined.FormatBold,
+                    text = "App Font".asAnnotatedString(),
+                    subText = (if (useMetropolitanFont) "Metropolitan Line" else "System Font").asAnnotatedString()
+                )
+            }
             var disableBoldDest by remember { mutableStateOf(Shared.disableBoldDest) }
             SettingsRow(
                 onClick = {

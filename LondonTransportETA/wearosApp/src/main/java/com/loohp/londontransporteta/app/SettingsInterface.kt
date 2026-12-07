@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -232,6 +233,16 @@ fun SettingsInterface(instance: AppActiveContext) {
                     } else {
                         ("Enable Text Marquee").asAnnotatedString()
                     }
+                )
+            }
+            item {
+                val useMetropolitanFont by Shared.useMetropolitanFont.collectAsState()
+                SettingsButton(
+                    instance = instance,
+                    onClick = { Registry.getInstance(instance).setUseMetropolitanFont(!useMetropolitanFont, instance) },
+                    icon = Icons.Outlined.FormatBold,
+                    text = "App Font".asAnnotatedString(),
+                    subText = (if (useMetropolitanFont) "Metropolitan Line" else "System Font").asAnnotatedString()
                 )
             }
             item {

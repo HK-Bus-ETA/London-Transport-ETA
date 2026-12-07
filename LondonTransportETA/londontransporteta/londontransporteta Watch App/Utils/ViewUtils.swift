@@ -9,6 +9,31 @@ import Foundation
 import SwiftUI
 import shared
 
+extension Font {
+    static func metropolitan(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        if Shared().useMetropolitanFont.value.boolValue {
+            return .custom("MetropolitanLine-Regular", fixedSize: size).weight(weight)
+        }
+        return .system(size: size, weight: weight)
+    }
+}
+
+extension UIFont {
+    static func metropolitan(ofSize size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        guard Shared().useMetropolitanFont.value.boolValue,
+              let regular = UIFont(name: "MetropolitanLine-Regular", size: size) else {
+            return .systemFont(ofSize: size, weight: weight)
+        }
+        guard weight != .regular else {
+            return regular
+        }
+        let descriptor = regular.fontDescriptor.addingAttributes([
+            .traits: [UIFontDescriptor.TraitKey.weight: weight.rawValue]
+        ])
+        return UIFont(descriptor: descriptor, size: size)
+    }
+}
+
 struct IndeterminateCircularProgressIndicator: View {
     
     let tintColor: Color
@@ -139,7 +164,7 @@ extension View {
     }
     
     @ViewBuilder func autoResizing(maxSize: CGFloat = 200, minSize: CGFloat = 1, weight: Font.Weight = .regular) -> some View {
-        self.font(.system(size: maxSize, weight: weight)).minimumScaleFactor(minSize / maxSize)
+        self.font(.metropolitan(size: maxSize, weight: weight)).minimumScaleFactor(minSize / maxSize)
     }
     
     @ViewBuilder func frame(fixedSize: CGFloat) -> some View {
@@ -157,7 +182,7 @@ struct CheckboxView: View {
         }) {
             Image(systemName: isChecked ? "checkmark.square.fill" : "square")
                 .foregroundColor(isChecked ? .purple : .gray)
-                .font(.system(size: 20))
+                .font(.metropolitan(size: 20))
         }
         .buttonStyle(PlainButtonStyle())
         .padding()

@@ -35,7 +35,7 @@ struct EtaTileListView: AppScreenView {
                 if etaTileIds.count < 15 {
                     Button(action: { /* do nothing */ }) {
                         Text("+")
-                            .font(.system(size: 23.scaled(appContext, true), weight: .bold))
+                            .font(.metropolitan(size: 23.scaled(appContext, true), weight: .bold))
                             .foregroundColor(.gray)
                             .frame(width: 178.0.scaled(appContext), height: 67.0.scaled(appContext))
                     }
@@ -306,7 +306,7 @@ struct EtaTileView: View {
         
         return MarqueeText(
             text: text,
-            font: UIFont.systemFont(ofSize: 17.scaled(appContext, true)),
+            font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true)),
             startDelay: 2,
             alignment: .leading
         )

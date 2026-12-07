@@ -45,11 +45,13 @@ fun resolveColorScheme(useDarkTheme: Boolean, customColor: Color?): ColorScheme 
 actual fun AppTheme(
     useDarkTheme: Boolean,
     customColor: Color?,
+    useMetropolitanFont: Boolean,
     content: @Composable () -> Unit
 ) {
+    val fontFamily = appFontFamily(useMetropolitanFont)
     MaterialTheme(
         colorScheme = resolveColorScheme(useDarkTheme, customColor),
-        typography = MaterialTheme.typography,
+        typography = MaterialTheme.typography.applyFontFamily(fontFamily),
         content = {
             ProvideTextStyle(
                 value = TextStyle(lineHeightStyle = LineHeightStyle(alignment = Alignment.Proportional, trim = Trim.None, mode = Mode.Fixed)),

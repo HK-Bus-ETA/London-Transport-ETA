@@ -30,7 +30,7 @@ struct FavRouteListViewView: AppScreenView {
     var body: some View {
         ZStack {
             Text("Locating...")
-                .font(.system(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
+                .font(.metropolitan(size: min(20.scaled(appContext, true), 23.scaled(appContext))))
                 .frame(alignment: .center)
                 .multilineTextAlignment(.center)
             if showingSkip {

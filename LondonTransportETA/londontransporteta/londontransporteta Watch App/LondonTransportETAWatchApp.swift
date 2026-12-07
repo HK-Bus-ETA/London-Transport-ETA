@@ -88,6 +88,7 @@ struct LondonTransportETAWatchApp: App {
     
     @State private var alightReminderRequested = false
     
+    @StateObject private var appFont = StateFlowObservable(stateFlow: Shared().useMetropolitanFont, initSubscribe: true)
     @StateObject private var toastState = StateFlowObservable(stateFlow: ToastTextState().toastState, initSubscribe: true)
     
     init() {
@@ -143,7 +144,7 @@ struct LondonTransportETAWatchApp: App {
                 if watchDataOverwriteWarning {
                     VStack {
                         Text("Syncing with Phone...")
-                            .font(.system(size: min(17.scaled(applicationContext(), true), 21.scaled(applicationContext()))))
+                            .font(.metropolitan(size: min(17.scaled(applicationContext(), true), 21.scaled(applicationContext()))))
                     }
                 } else {
                     NavigationStack(path: $historyStackLocal) {
@@ -169,6 +170,7 @@ struct LondonTransportETAWatchApp: App {
                                                 .zIndex(1)
                                         }
                                     }
+                                    .id(appFont.state.boolValue)
                                     .navigationBarBackButtonHidden(!context.screen.needBackButton())
                                 } else {
                                     ZStack { /* do nothing */ }
@@ -178,6 +180,7 @@ struct LondonTransportETAWatchApp: App {
                     }
                 }
             }
+            .font(appFont.state.boolValue ? .custom("MetropolitanLine-Regular", size: 16, relativeTo: .body) : .body)
             .onAppear {
                 historyStackLocal = historyStackState.state.map { $0.activeContextId }
                 if watchDataOverwriteWarning {

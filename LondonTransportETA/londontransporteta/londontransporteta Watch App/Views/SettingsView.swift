@@ -106,6 +106,15 @@ struct SettingsView: AppScreenView {
                 )
                 SettingsButton(
                     onClick: {
+                        let useMetropolitanFont = Shared().useMetropolitanFont.value.boolValue
+                        registry(appContext).setUseMetropolitanFont(useMetropolitanFont: !useMetropolitanFont, context: appContext)
+                    },
+                    icon: { (Image(systemName: "textformat"), true) },
+                    text: "App Font".asAttributedString(),
+                    subText: (Shared().useMetropolitanFont.value.boolValue ? "Metropolitan Line" : "System Font").asAttributedString()
+                )
+                SettingsButton(
+                    onClick: {
                         registry(appContext).setDisableBoldDest(disableBoldDest: !Shared().disableBoldDest, context: appContext)
                         disableBoldDest = Shared().disableBoldDest
                     },
@@ -196,7 +205,7 @@ struct SettingsView: AppScreenView {
                 }.frame(maxHeight: .infinity)
                 VStack(spacing: 0) {
                     Text(text)
-                        .font(.system(size: 16.scaled(appContext, true)))
+                        .font(.metropolitan(size: 16.scaled(appContext, true)))
                         .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                         .lineSpacing(0)
                         .multilineTextAlignment(.leading)
@@ -204,7 +213,7 @@ struct SettingsView: AppScreenView {
                         .fixedSize(horizontal: false, vertical: true)
                     if subText != nil {
                         Text(subText!)
-                            .font(.system(size: 12.scaled(appContext, true)))
+                            .font(.metropolitan(size: 12.scaled(appContext, true)))
                             .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                             .lineSpacing(0)
                             .multilineTextAlignment(.leading)

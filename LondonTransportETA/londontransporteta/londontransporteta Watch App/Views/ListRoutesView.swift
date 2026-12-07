@@ -136,7 +136,7 @@ struct ListRoutesView: AppScreenView {
                                 appContext.finish()
                             }) {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 17.scaled(appContext, true)))
+                                    .font(.metropolitan(size: 17.scaled(appContext, true)))
                                     .foregroundColor(.red)
                             }
                             .frame(width: 45.scaled(appContext), height: 45.scaled(appContext))
@@ -154,12 +154,12 @@ struct ListRoutesView: AppScreenView {
                             }) {
                                 HStack {
                                     Image(systemName: "slider.horizontal.3")
-                                        .font(.system(size: 17.scaled(appContext, true)))
+                                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                                     Text(activeSortMode.routeSortMode.extendedTitle.get(language: Shared().language))
-                                        .font(.system(size: 17.scaled(appContext, true)))
+                                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 }
                             }
-                            .font(.system(size: 17.scaled(appContext), weight: .bold))
+                            .font(.metropolitan(size: 17.scaled(appContext), weight: .bold))
                             .frame(width: 170.scaled(appContext), height: 45.scaled(appContext))
                             .clipShape(RoundedRectangle(cornerRadius: 25))
                             .buttonStyle(PlainButtonStyle())
@@ -177,10 +177,10 @@ struct ListRoutesView: AppScreenView {
                                         .frame(fixedSize: 17.scaled(appContext, true))
                                         .allowsHitTesting(false)
                                     Text(("Prioritize In Service"))
-                                        .font(.system(size: 17.scaled(appContext, true)))
+                                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 }
                             }
-                            .font(.system(size: 17.scaled(appContext), weight: .bold))
+                            .font(.metropolitan(size: 17.scaled(appContext), weight: .bold))
                             .frame(width: 170.scaled(appContext), height: 45.scaled(appContext))
                             .clipShape(RoundedRectangle(cornerRadius: 25))
                             .buttonStyle(PlainButtonStyle())
@@ -196,12 +196,12 @@ struct ListRoutesView: AppScreenView {
                                 }) {
                                     HStack {
                                         Image(systemName: "chevron.right.2")
-                                            .font(.system(size: 17.scaled(appContext, true)))
+                                            .font(.metropolitan(size: 17.scaled(appContext, true)))
                                         Text(AppContextWatchOSKt.getGeneralDirectionExtendedDisplayName(generalDirection: filterDirections).get(language: Shared().language))
-                                            .font(.system(size: 17.scaled(appContext, true)))
+                                            .font(.metropolitan(size: 17.scaled(appContext, true)))
                                     }
                                 }
-                                .font(.system(size: 17.scaled(appContext), weight: .bold))
+                                .font(.metropolitan(size: 17.scaled(appContext), weight: .bold))
                                 .frame(width: 170.scaled(appContext), height: 45.scaled(appContext))
                                 .clipShape(RoundedRectangle(cornerRadius: 25))
                                 .buttonStyle(PlainButtonStyle())
@@ -348,20 +348,20 @@ struct ListRoutesView: AppScreenView {
                 VStack(alignment: .leading, spacing: -3) {
                     Text(routeNumber.asAttributedString().withBusStopClosure(closure))
                         .frame(width: altSize ? 67.5.scaled(appContext, true) : 51.scaled(appContext, true), alignment: .leading)
-                        .font(.system(size: altSize ? 18.scaled(appContext, true) : 21.scaled(appContext, true)))
+                        .font(.metropolitan(size: altSize ? 18.scaled(appContext, true) : 21.scaled(appContext, true)))
                         .foregroundColor(color)
                     Text(operatorName.asAttributedString(defaultFontSize: 11.scaled(appContext, true)))
-                        .font(.system(size: 11.scaled(appContext, true)))
+                        .font(.metropolitan(size: 11.scaled(appContext, true)))
                         .foregroundColor(color)
                 }
                 if secondLine.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         Text(RouteExtensionsKt.routeDestinationPrefix.get(language: Shared().language))
-                            .font(.system(size: 13.scaled(appContext, true)))
+                            .font(.metropolitan(size: 13.scaled(appContext, true)))
                             .foregroundColor(color)
                         UserMarqueeText(
                             text: dest.asAttributedString(defaultFontSize: 17.scaled(appContext, true)),
-                            font: UIFont.systemFont(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
+                            font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .leadingFirstTextBaseline
                         )
@@ -372,11 +372,11 @@ struct ListRoutesView: AppScreenView {
                     VStack(spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text(RouteExtensionsKt.routeDestinationPrefix.get(language: Shared().language))
-                                .font(.system(size: 13.scaled(appContext, true)))
+                                .font(.metropolitan(size: 13.scaled(appContext, true)))
                                 .foregroundColor(color)
                             UserMarqueeText(
                                 text: dest.asAttributedString(defaultFontSize: 17.scaled(appContext, true)),
-                                font: UIFont.systemFont(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
+                                font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
                                 marqueeStartDelay: 2,
                                 marqueeAlignment: .leadingFirstTextBaseline
                             )
@@ -386,7 +386,7 @@ struct ListRoutesView: AppScreenView {
                         CrossfadeUserMarqueeText(
                             textList: secondLine,
                             state: isLuminanceReduced ? 0 : animationTick,
-                            font: UIFont.systemFont(ofSize: altSize ? 11.scaled(appContext, true) : 12.scaled(appContext, true)),
+                            font: UIFont.metropolitan(ofSize: altSize ? 11.scaled(appContext, true) : 12.scaled(appContext, true)),
                             marqueeStartDelay: 2,
                             marqueeAlignment: .bottomLeading
                         )
@@ -437,11 +437,11 @@ struct ListRoutesEtaView: View {
                     if !(0..<60).contains(eta.nextScheduledBus) {
                         if eta.isRailEndOfLine {
                             Image(systemName: "arrow.forward.to.line.circle")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         } else {
                             Image(systemName: "clock")
-                                .font(.system(size: 17.scaled(appContext, true)))
+                                .font(.metropolitan(size: 17.scaled(appContext, true)))
                                 .foregroundColor(colorInt(0xFF92C6F0).asColor())
                         }
                     } else {

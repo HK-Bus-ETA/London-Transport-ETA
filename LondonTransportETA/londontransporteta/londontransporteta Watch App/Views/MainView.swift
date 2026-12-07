@@ -36,7 +36,7 @@ struct MainView: AppScreenView {
                 Text(" ")
             } else if updateScreen {
                 Text("Updating...")
-                    .font(.system(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
+                    .font(.metropolitan(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
                     .padding(.bottom)
                 ProgressView(value: max(0.0, min(1.0, updateProgressState.state.floatValue)))
                     .tint(colorInt(0xFFF9DE09).asColor())
@@ -49,7 +49,7 @@ struct MainView: AppScreenView {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: 60.0.scaled(appContext), height: 60.0.scaled(appContext))
                 Text(registryState.state == Registry.State.updateChecking ? "Checking for updates..." : "Loading...")
-                    .font(.system(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
+                    .font(.metropolitan(size: min(21.scaled(appContext, true), 24.scaled(appContext))))
                     .padding(.vertical)
             }
         }

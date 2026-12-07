@@ -30,7 +30,7 @@ struct SearchView: AppScreenView {
             let shape = RoundedRectangle(cornerRadius: 13.scaled(appContext))
             Text(state.text.isEmpty ? ("Input Route") : state.text)
                 .foregroundColor(colorInt(0xFFFFFFFF).asColor())
-                .font(.system(size: 22.scaled(appContext, true)))
+                .font(.metropolitan(size: 22.scaled(appContext, true)))
                 .frame(width: 150.0.scaled(appContext), height: 40.0.scaled(appContext))
                 .background { colorInt(0xFF1A1A1A).asColor().clipShape(shape) }
                 .overlay(shape.stroke(colorInt(0xFF252525).asColor(), lineWidth: 4.scaled(appContext)))
@@ -100,12 +100,12 @@ struct SearchView: AppScreenView {
             case "<":
                 if isLookupButton {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 17.scaled(appContext, true)))
+                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                         .foregroundColor(colorInt(0xFF03A9F4).asColor())
                         .accessibilityLabel(content.description(isLookupButton).get(language: Shared().language))
                 } else {
                     Image(systemName: "trash")
-                        .font(.system(size: 17.scaled(appContext, true)))
+                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                         .foregroundColor(.red)
                         .accessibilityLabel(content.description(isLookupButton).get(language: Shared().language))
                 }
@@ -116,7 +116,7 @@ struct SearchView: AppScreenView {
                         .frame(width: 17.0.scaled(appContext, true), height: 17.0.scaled(appContext, true))
                 } else {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 17.scaled(appContext, true)))
+                        .font(.metropolitan(size: 17.scaled(appContext, true)))
                         .foregroundColor(state.nextCharResult.hasExactMatch ? .green : colorInt(0xFF444444).asColor())
                         .accessibilityLabel(content.description().get(language: Shared().language))
                 }
@@ -129,7 +129,7 @@ struct SearchView: AppScreenView {
                     .accessibilityLabel(content.description().get(language: Shared().language))
             default:
                 Text(content.description)
-                    .font(.system(size: 20.scaled(appContext, true), weight: .bold))
+                    .font(.metropolitan(size: 20.scaled(appContext, true), weight: .bold))
                     .foregroundColor(!state.nextCharResult.characters.filter { $0.description == content.description }.isEmpty ? .white : colorInt(0xFF444444).asColor())
                     .accessibilityLabel(content.description().get(language: Shared().language))
             }
