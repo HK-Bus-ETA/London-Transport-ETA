@@ -29,6 +29,7 @@ import com.loohp.londontransporteta.appcontext.appContext
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.ifFalse
 import com.loohp.londontransporteta.shared.WearOSShared
+import com.loohp.londontransporteta.theme.LondonTransportETATheme
 
 
 @Stable
@@ -40,7 +41,9 @@ class SettingsActivity : ComponentActivity() {
         WearOSShared.setDefaultExceptionHandler(this)
 
         setContent {
-            SettingsInterface(appContext)
+            LondonTransportETATheme {
+                SettingsInterface(appContext)
+            }
         }
     }
 

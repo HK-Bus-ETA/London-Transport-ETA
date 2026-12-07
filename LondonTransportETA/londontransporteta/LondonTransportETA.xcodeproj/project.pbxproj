@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9A1B8B5C642A44B995B4EC6E /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
 		9A1B8B5C642A44B995B4EC6C /* metropolitan-line-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */; };
 		9A1B8B5C642A44B995B4EC6A /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
 		811143C32BD582C2004E9DDD /* MathUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811143C02BD582C2004E9DDD /* MathUtils.swift */; };
@@ -874,6 +875,7 @@
 				81DF85482BD1A26600248852 /* InfoPlist.strings in Resources */,
 				811F95D62B79187400FC30D6 /* GoogleService-Info.plist in Resources */,
 				8171F06A2B5C81F4005B8F6A /* Assets.xcassets in Resources */,
+				9A1B8B5C642A44B995B4EC6E /* metropolitan_line_regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

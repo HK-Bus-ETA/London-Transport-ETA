@@ -108,6 +108,7 @@ import com.loohp.londontransporteta.common.utils.DebugPurpose
 import com.loohp.londontransporteta.common.utils.asImmutableList
 import com.loohp.londontransporteta.common.utils.currentTimeMillis
 import com.loohp.londontransporteta.compose.ChangedEffect
+import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.ImmediateEffect
 import com.loohp.londontransporteta.compose.LanguageDarkModeChangeEffect
 import com.loohp.londontransporteta.compose.LocationOff
@@ -197,6 +198,13 @@ fun GoogleMapRouteInterface(
         position = CameraPosition.fromLatLngZoom(selectedLocation.toGoogleLatLng(), 15F)
     }
     val closures = rememberMapBusStopClosures(sections)
+    val useMetropolitanFont by Shared.useMetropolitanFont.collectAsStateMultiplatform()
+    val context = instance.context
+    val mapTypeface = remember(context, useMetropolitanFont) {
+        if (useMetropolitanFont) {
+            runCatching { Typeface.createFromAsset(context.assets, "composeResources/londontransporteta.composeapp.generated.resources/font/metropolitan_line_regular.ttf") }.getOrNull()
+        } else null
+    }
     val closedIcon = remember {
         BitmapFactory.decodeResource(instance.context.resources, R.mipmap.bus_tfl_closed).scale(96, 96, false)
     }
@@ -276,8 +284,8 @@ fun GoogleMapRouteInterface(
             onMapLoaded = { init = currentTimeMillis() }
         ) {
             @OptIn(MapsComposeExperimentalApi::class)
-            MapEffect(Unit) { map ->
-                map.setInfoWindowAdapter(RouteMapInfoWindowAdapter(instance.context))
+            MapEffect(mapTypeface) { map ->
+                map.setInfoWindowAdapter(RouteMapInfoWindowAdapter(context, mapTypeface))
                 nativeMap = map
             }
             for ((index, section) in sections.withIndex()) {
@@ -306,16 +314,16 @@ fun GoogleMapRouteInterface(
             val cameraBearing by remember(cameraPositionState) {
                 derivedStateOf { cameraPositionState.position.bearing }
             }
-            GoogleBusPositionMarkers(busMarkers, density, cameraBearing)
+            GoogleBusPositionMarkers(busMarkers, density, cameraBearing, mapTypeface)
         }
     }
 }
 
 @Composable
 @GoogleMapComposable
-private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float, cameraBearing: Float) {
+private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float, cameraBearing: Float, mapTypeface: Typeface?) {
     val routeNumber = buses.firstOrNull()?.routeNumber ?: return
-    val icons = remember(routeNumber, density) { mutableMapOf<Pair<Boolean, Int?>, BitmapDescriptor>() }
+    val icons = remember(routeNumber, density, mapTypeface) { mutableMapOf<Pair<Boolean, Int?>, BitmapDescriptor>() }
     fun icon(stale: Boolean, bearing: Double?): BitmapDescriptor {
         // Reuse bitmaps as the map turns. The arrow rotates, while the badge stays upright.
         val heading = bearing?.let { (((it - cameraBearing) / 5).roundToInt() + 72) % 72 * 5 }
@@ -350,7 +358,7 @@ private fun GoogleBusPositionMarkers(buses: List<BusMapMarker>, density: Float, 
             paint.color = color
             canvas.drawCircle(24F, 24F, 14F, paint)
             paint.color = android.graphics.Color.WHITE
-            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.typeface = mapTypeface?.let { Typeface.create(it, Typeface.BOLD) } ?: Typeface.DEFAULT_BOLD
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = 32F * minOf(0.40F, 1.1F / routeNumber.length.coerceAtLeast(1))
             canvas.drawText(routeNumber, 24F, 24F - (paint.ascent() + paint.descent()) / 2F, paint)
@@ -429,7 +437,7 @@ fun StopMarkers(
                 state = markerState,
                 title = prefix + name.withClosureLabel(closure),
                 snippet = remark,
-                tag = closure?.let { ClosedStopCallout(nameStart = prefix.length, nameEnd = prefix.length + name.length) },
+                tag = closure?.let { ClosedStopCallout(nameStart = prefix.length, nameEnd = prefix.length + name.length) } ?: StopCallout,
                 icon = BitmapDescriptorFactory.fromBitmap(if (closure == null) icon else closedIcon),
                 anchor = anchor,
                 onClick = {
@@ -446,16 +454,17 @@ fun StopMarkers(
 
 private object BusPositionCallout
 
+private data object StopCallout
 private data class ClosedStopCallout(val nameStart: Int, val nameEnd: Int)
 
 // Google Maps draws info windows to a bitmap. Android views can be measured and drawn
 // synchronously here, including on Compose versions affected by Maps Compose issue #913.
-private class RouteMapInfoWindowAdapter(private val context: Context) : NativeGoogleMap.InfoWindowAdapter {
+private class RouteMapInfoWindowAdapter(private val context: Context, private val mapTypeface: Typeface?) : NativeGoogleMap.InfoWindowAdapter {
     override fun getInfoWindow(marker: NativeMarker): View? = null
 
     override fun getInfoContents(marker: NativeMarker): View? {
         val callout = marker.tag as? ClosedStopCallout
-        if (callout == null && marker.tag != BusPositionCallout) return null
+        if (callout == null && marker.tag != BusPositionCallout && (marker.tag != StopCallout || mapTypeface == null)) return null
         val title = marker.title ?: return null
         val maxWidthPx = (250 * context.resources.displayMetrics.density).roundToInt()
         return LinearLayout(context).apply {
@@ -464,7 +473,7 @@ private class RouteMapInfoWindowAdapter(private val context: Context) : NativeGo
             addView(TextView(context).apply {
                 text = callout?.let { strike(title, it.nameStart, it.nameEnd) } ?: title
                 textSize = 14F
-                setTypeface(typeface, Typeface.BOLD)
+                setTypeface(mapTypeface ?: typeface, Typeface.BOLD)
                 setTextColor(0xFF202124.toInt())
                 gravity = Gravity.START
                 maxWidth = maxWidthPx
@@ -473,6 +482,7 @@ private class RouteMapInfoWindowAdapter(private val context: Context) : NativeGo
                 addView(TextView(context).apply {
                     text = if (callout == null) remark else strike(remark, 0, remark.length)
                     textSize = 12F
+                    if (mapTypeface != null) typeface = mapTypeface
                     setTextColor(0xFF5F6368.toInt())
                     gravity = Gravity.START
                     maxWidth = maxWidthPx
@@ -920,6 +930,7 @@ fun DefaultMapRouteInterface(
             var selectedSection by selectedSectionState
             val indexMap by remember(sections) { derivedStateOf { sections.map { it.waypoints.buildStopListMapping(instance, it.stops) }.asImmutableList() } }
             val script by rememberLeafletScript(sections, indexMap)
+            val appFontScript = rememberLeafletAppFontScript()
             val darkMode = Shared.theme.isDarkMode
             val pathColors = remember(sections, darkMode) { sections.map { it.waypoints.mapRouteColor(darkMode) } }
             val background = platformBackgroundColor
@@ -931,6 +942,11 @@ fun DefaultMapRouteInterface(
             LaunchedEffect (script, webViewState.loadingState) {
                 if (webViewState.loadingState == LoadingState.Finished) {
                     webViewNavigator.evaluateJavaScript(script)
+                }
+            }
+            LaunchedEffect(appFontScript, webViewState.loadingState) {
+                if (webViewState.loadingState == LoadingState.Finished) {
+                    webViewNavigator.evaluateJavaScript(appFontScript)
                 }
             }
             LaunchedEffect(busMarkers, webViewState.loadingState) {

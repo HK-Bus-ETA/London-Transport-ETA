@@ -59,6 +59,7 @@ import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.radians
 import com.loohp.londontransporteta.common.utils.withLock
 import com.loohp.londontransporteta.compose.LocationOff
+import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.PlatformFilledTonalIconToggleButton
 import com.loohp.londontransporteta.compose.PlatformIcons
 import com.loohp.londontransporteta.compose.plainTooltip
@@ -158,6 +159,7 @@ actual fun MapRouteInterface(
     val darkMode = Shared.theme.isDarkMode
     val pathColors = remember(sections, darkMode) { sections.map { it.waypoints.mapRouteColor(darkMode) } }
     val closures = rememberMapBusStopClosures(sections)
+    val useMetropolitanFont by Shared.useMetropolitanFont.collectAsStateMultiplatform()
     val iconNames = remember(sections) {
         sections.map { if (it.waypoints.co.isTrain) "rail_stop" else "bus_tfl" }
     }
@@ -170,7 +172,7 @@ actual fun MapRouteInterface(
     } }
     val map = remember { MKMapView() }
     val busAnnotations = remember(map) { mutableMapOf<String, BusPositionAnnotation>() }
-    LaunchedEffect(map, busMarkers) {
+    LaunchedEffect(map, busMarkers, useMetropolitanFont) {
         val visibleIds = busMarkers.mapTo(mutableSetOf()) { it.id }
         for (id in busAnnotations.keys.toList()) {
             if (id !in visibleIds) busAnnotations.remove(id)?.let { map.removeAnnotation(it) }
@@ -178,9 +180,10 @@ actual fun MapRouteInterface(
         coroutineScope {
             for (bus in busMarkers) {
                 val annotation = busAnnotations.getOrPut(bus.id) {
-                    BusPositionAnnotation(bus).also { map.addAnnotation(it) }
+                    BusPositionAnnotation(bus, useMetropolitanFont).also { map.addAnnotation(it) }
                 }
                 annotation.bus = bus
+                annotation.useMetropolitanFont = useMetropolitanFont
                 (map.viewForAnnotation(annotation) as? BusPositionAnnotationView)?.update(bus, map.camera.heading)
                 launch { animateBusMarker(annotation.location, bus.location, annotation::move) }
                 launch {
@@ -236,7 +239,7 @@ actual fun MapRouteInterface(
             }
         }
     }
-    LaunchedEffect(sections, closures) {
+    LaunchedEffect(sections, closures, useMetropolitanFont) {
         lock.withLock {
             val selected = map.selectedAnnotations.filterIsInstance<MapAnnotation>().firstOrNull()
             map.removeAnnotations(annotations)
@@ -251,7 +254,8 @@ actual fun MapRouteInterface(
                         sectionIndex = sectionIndex,
                         index = index,
                         location = stop.location,
-                        closure = closure
+                        closure = closure,
+                        useMetropolitanFont = useMetropolitanFont
                     )
                 }
             }
@@ -446,6 +450,13 @@ actual fun MapSelectInterface(
     }
 }
 
+private fun routeMapFont(size: Double, useMetropolitanFont: Boolean, bold: Boolean = false): UIFont {
+    if (useMetropolitanFont) {
+        UIFont.fontWithName("MetropolitanLine-Regular", size)?.let { return it }
+    }
+    return if (bold) UIFont.boldSystemFontOfSize(size) else UIFont.systemFontOfSize(size)
+}
+
 const val DefaultAltitude: CLLocationDistance = 2500.0
 
 @OptIn(ExperimentalForeignApi::class)
@@ -455,7 +466,7 @@ inline fun Offset.asAppleMapOffset(image: UIImage): CValue<CGPoint> {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private class BusPositionAnnotation(var bus: BusMapMarker) : MKPointAnnotation() {
+private class BusPositionAnnotation(var bus: BusMapMarker, var useMetropolitanFont: Boolean) : MKPointAnnotation() {
     var displayedBearing = bus.bearing
     var location: Coordinates = bus.location
         private set
@@ -500,22 +511,37 @@ private class BusPositionAnnotationView(annotation: BusPositionAnnotation, camer
         badge.textColor = UIColor.whiteColor
         badge.textAlignment = NSTextAlignmentCenter
         addSubview(badge)
-        details.font = UIFont.systemFontOfSize(12.0)
         details.numberOfLines = 0
         details.preferredMaxLayoutWidth = 240.0
         detailCalloutAccessoryView = details
         update(annotation.bus, cameraHeading)
     }
 
+    @OptIn(BetaInteropApi::class)
     fun update(bus: BusMapMarker, cameraHeading: Double) {
-        (annotation as? BusPositionAnnotation)?.setTitle(bus.registration)
+        val annotation = annotation as? BusPositionAnnotation ?: return
+        val useCustomFont = annotation.useMetropolitanFont
+        annotation.setTitle(if (useCustomFont) "" else bus.registration)
         badge.text = bus.routeNumber
-        badge.font = UIFont.boldSystemFontOfSize(if (bus.routeNumber.length > 3) 9.0 else 12.0)
+        badge.font = routeMapFont(if (bus.routeNumber.length > 3) 9.0 else 12.0, useCustomFont, bold = true)
+        details.font = routeMapFont(12.0, useCustomFont)
         val color = Color(if (bus.stale) STALE_BUS_MARKER_COLOR else LIVE_BUS_MARKER_COLOR).toUIColor()
         badge.backgroundColor = color
         arrow.fillColor = color.CGColor
         updateHeading(cameraHeading)
-        details.text = bus.popupText
+        if (useCustomFont) {
+            val text = NSMutableAttributedString.create(
+                string = bus.registration + "\n",
+                attributes = mapOf(NSFontAttributeName to routeMapFont(14.0, true, bold = true)),
+            )
+            text.appendAttributedString(NSAttributedString.create(
+                string = bus.popupText,
+                attributes = mapOf(NSFontAttributeName to routeMapFont(12.0, true)),
+            ))
+            details.attributedText = text
+        } else {
+            details.text = bus.popupText
+        }
     }
 
     fun updateHeading(cameraHeading: Double) {
@@ -572,7 +598,7 @@ class MapDelegate(
                 annotationView = dequeuedAnnotationView
                 annotationView.annotation = viewForAnnotation
             }
-            annotationView.detailCalloutAccessoryView = viewForAnnotation.closureCallout()
+            annotationView.detailCalloutAccessoryView = viewForAnnotation.stopCallout()
             annotationView.canShowCallout = true
             annotationView.layer.zPosition = 1.0
             UIImage.imageNamed(if (viewForAnnotation.closure != null) "bus_tfl_closed" else iconName[sectionIndex])?.resize(36.0)?.apply {
@@ -713,15 +739,17 @@ class MapAnnotation(
     private val sectionIndex: Int,
     private val index: Int,
     private val location: Coordinates,
-    val closure: LondonBusStopClosure?
+    val closure: LondonBusStopClosure?,
+    private val useMetropolitanFont: Boolean
 ): NSObject(), MKAnnotationProtocol {
 
     private val appleCoordinates = location.toAppleCoordinates()
 
     @OptIn(BetaInteropApi::class)
-    fun closureCallout(): UILabel? {
-        val status = closure ?: return null
-        val heading = UIFont.boldSystemFontOfSize(13.0)
+    fun stopCallout(): UILabel? {
+        val status = closure
+        if (status == null && !useMetropolitanFont) return null
+        val heading = routeMapFont(13.0, useMetropolitanFont, bold = true)
         val callout = NSMutableAttributedString.create(string = "")
         fun appendRun(text: String, font: UIFont, strike: Boolean = false) {
             val attributes = mutableMapOf<Any?, Any>(NSFontAttributeName to font)
@@ -729,9 +757,9 @@ class MapAnnotation(
             callout.appendAttributedString(NSAttributedString.create(string = text, attributes = attributes))
         }
         appendRun(positionPrefix, heading)
-        appendRun(stopName, heading, strike = true)
-        appendRun(" (${status.label})", heading)
-        if (!remark.isNullOrEmpty()) appendRun("\n$remark", UIFont.systemFontOfSize(12.0), strike = true)
+        appendRun(stopName, heading, strike = status != null)
+        if (status != null) appendRun(" (${status.label})", heading)
+        if (!remark.isNullOrEmpty()) appendRun("\n$remark", routeMapFont(12.0, useMetropolitanFont), strike = status != null)
         return UILabel().apply {
             numberOfLines = 0
             textAlignment = NSTextAlignmentCenter
@@ -749,11 +777,11 @@ class MapAnnotation(
     }
 
     override fun title(): String? {
-        return if (closure == null) positionPrefix + stopName else null
+        return if (closure == null && !useMetropolitanFont) positionPrefix + stopName else null
     }
 
     override fun subtitle(): String? {
-        return if (closure == null) remark else null
+        return if (closure == null && !useMetropolitanFont) remark else null
     }
 
     fun location(): Coordinates {

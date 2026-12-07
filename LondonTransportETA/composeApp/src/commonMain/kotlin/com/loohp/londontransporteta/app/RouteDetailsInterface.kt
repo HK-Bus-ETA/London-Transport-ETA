@@ -703,7 +703,7 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
                                                 fontSize = with(density) { (autoFontSizeState.value.fontSize.toPx() - 0.5F.sp.toPx()).toSp() },
                                                 color = platformLocalContentColor
                                             )
-                                            val textLayoutResult = remember(title[Shared.language], textToDraw) {
+                                            val textLayoutResult = remember(textMeasurer, title[Shared.language], textToDraw, style) {
                                                 textMeasurer.measure(textToDraw, style) to textMeasurer.measure(title[Shared.language], style)
                                             }
                                             Canvas(

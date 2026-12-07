@@ -141,7 +141,7 @@ import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.checkLocationPermission
 import com.loohp.londontransporteta.utils.clamp
 import com.loohp.londontransporteta.utils.dp
-import com.loohp.londontransporteta.utils.findTextLengthDp
+import com.loohp.londontransporteta.utils.renderedWidthDp
 import com.loohp.londontransporteta.utils.getColor
 import com.loohp.londontransporteta.utils.getGPSLocation
 import com.loohp.londontransporteta.utils.getOperatorColor
@@ -199,7 +199,7 @@ fun ListStopsMainElement(ambientMode: Boolean, instance: AppActiveContext, route
         }
         val distances: MutableMap<Int, Double> = remember { ConcurrentHashMap() }
 
-        val etaTextWidth by remember { derivedStateOf { "99".findTextLengthDp(instance, 16F.scaledSize(instance)) + 1F } }
+        val etaTextWidth = "99".renderedWidthDp(16F.scaledSize(instance).sp) + 1F
 
         val etaUpdateTimes = remember { ConcurrentHashMap<Int, Long>().asImmutableState() }
         val etaResults = remember { ConcurrentHashMap<Int, Registry.ETAQueryResult>().asImmutableState() }

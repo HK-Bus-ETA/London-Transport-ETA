@@ -1,17 +1,16 @@
 @font-face {
-    font-family: "Noto Sans HK";
-    src: url('fonts/NotoSansHK-Regular.ttf');
+    font-family: "Metropolitan Line";
+    src: url("composeResources/londontransporteta.composeapp.generated.resources/font/metropolitan_line_regular.ttf") format("truetype");
     font-weight: normal;
+    font-display: swap;
 }
 
-@font-face {
-    font-family: "Noto Sans HK";
-    src: url('fonts/NotoSansHK-Bold.ttf');
-    font-weight: bold;
+:root {
+    --london-map-font: "Metropolitan Line", sans-serif;
 }
 
-* {
-    font-family: "Noto Sans HK", "Roboto", sans-serif;
+body, body .leaflet-container {
+    font-family: var(--london-map-font);
 }
 
 html {

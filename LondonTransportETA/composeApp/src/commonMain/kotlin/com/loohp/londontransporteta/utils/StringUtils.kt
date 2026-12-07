@@ -163,7 +163,7 @@ fun ImmutableCollection<String>.renderedSizes(fontSize: TextUnit, maxLines: Int 
     val style = platformLocalTextStyle.copy(
         fontSize = fontSize
     )
-    return remember(this) {
+    return remember(this, textMeasurer, style, maxLines, spanStyle) {
         buildImmutableMap {
             for (string in this@renderedSizes) {
                 this[string] = textMeasurer.measure(
@@ -182,7 +182,7 @@ fun ImmutableCollection<AnnotatedString>.renderedSizes(fontSize: TextUnit, maxLi
     val style = platformLocalTextStyle.copy(
         fontSize = fontSize
     )
-    return remember(this) {
+    return remember(this, textMeasurer, style, maxLines) {
         buildImmutableMap {
             for (string in this@renderedSizes) {
                 this[string] = textMeasurer.measure(
@@ -201,7 +201,7 @@ fun String.renderedSize(fontSize: TextUnit, maxLines: Int = 1, spanStyle: SpanSt
     val style = platformLocalTextStyle.copy(
         fontSize = fontSize
     )
-    return remember(this) {
+    return remember(this, textMeasurer, style, maxLines, spanStyle) {
         textMeasurer.measure(
             text = asAnnotatedString(spanStyle),
             style = style,
@@ -216,7 +216,7 @@ fun AnnotatedString.renderedSize(fontSize: TextUnit, maxLines: Int = 1): TextLay
     val style = platformLocalTextStyle.copy(
         fontSize = fontSize
     )
-    return remember(this) {
+    return remember(this, textMeasurer, style, maxLines) {
         textMeasurer.measure(
             text = this,
             style = style,

@@ -499,6 +499,7 @@ actual fun MapRouteInterface(
         var selectedSection by selectedSectionState
         val indexMap by remember(sections) { derivedStateOf { sections.map { it.waypoints.buildStopListMapping(instance, it.stops) }.asImmutableList() } }
         val script by rememberLeafletScript(sections, indexMap)
+        val appFontScript = rememberLeafletAppFontScript()
         val darkMode = Shared.theme.isDarkMode
         val pathColors = remember(sections, darkMode) { sections.map { it.waypoints.mapRouteColor(darkMode) } }
         val background = platformBackgroundColor
@@ -509,6 +510,11 @@ actual fun MapRouteInterface(
         LaunchedEffect (script, webViewState.loadingState) {
             if (webViewState.loadingState == LoadingState.Finished) {
                 webViewNavigator.evaluateJavaScript(script)
+            }
+        }
+        LaunchedEffect(appFontScript, webViewState.loadingState) {
+            if (webViewState.loadingState == LoadingState.Finished) {
+                webViewNavigator.evaluateJavaScript(appFontScript)
             }
         }
         LaunchedEffect(busMarkers, webViewState.loadingState) {

@@ -149,9 +149,8 @@ import com.loohp.londontransporteta.utils.append
 import com.loohp.londontransporteta.utils.asAnnotatedString
 import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.clamp
-import com.loohp.londontransporteta.utils.clampSp
 import com.loohp.londontransporteta.utils.dp
-import com.loohp.londontransporteta.utils.findTextLengthDp
+import com.loohp.londontransporteta.utils.renderedWidthDp
 import com.loohp.londontransporteta.utils.getColor
 import com.loohp.londontransporteta.utils.getOperatorColor
 import com.loohp.londontransporteta.utils.scaledSize
@@ -188,9 +187,9 @@ fun ListRouteMainElement(
         val scroll = rememberLazyListState()
         val scope = rememberCoroutineScope()
 
-        val etaTextWidth by remember { derivedStateOf { if (showEta) "99".findTextLengthDp(instance, 16F.scaledSize(instance).clampSp(instance, dpMax = 19F)) + 1F else 0F } }
+        val etaTextWidth = if (showEta) "99".renderedWidthDp(16F.scaledSize(instance).sp) + 1F else 0F
 
-        val defaultTextWidth by remember { derivedStateOf { "N373".findTextLengthDp(instance, 20F.scaledSize(instance).clampSp(instance, dpMax = 23F.scaledSize(instance))) + 1F } }
+        val defaultTextWidth = "N373".renderedWidthDp(20F.scaledSize(instance).sp.clamp(max = 23F.scaledSize(instance).dp)) + 1F
 
         val etaUpdateTimes = remember { ConcurrentHashMap<String, Long>().asImmutableState() }
         val etaResults = remember { ConcurrentHashMap<String, ETAQueryResult>().asImmutableState() }

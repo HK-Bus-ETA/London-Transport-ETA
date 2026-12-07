@@ -33,6 +33,8 @@ import com.loohp.londontransporteta.common.objects.Coordinates
 import com.loohp.londontransporteta.common.utils.currentEpochSeconds
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.common.utils.minuteUnit
+import com.loohp.londontransporteta.common.shared.Shared
+import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import io.ktor.http.URLBuilder
 import io.ktor.http.path
 import kotlinx.coroutines.delay
@@ -40,6 +42,34 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import londontransporteta.composeapp.generated.resources.Res
+import kotlin.io.encoding.Base64
+
+@Composable
+internal fun rememberLeafletAppFontScript(): String {
+    val useMetropolitanFont by Shared.useMetropolitanFont.collectAsStateMultiplatform()
+    val fontData by produceState<String?>(null) {
+        value = Base64.encode(Res.readBytes("font/metropolitan_line_regular.ttf"))
+    }
+    val css = if (useMetropolitanFont && fontData != null) {
+        "@font-face { font-family: MetropolitanLine; src: url(data:font/ttf;base64,$fontData) format('truetype'); } " +
+            ":root { --london-map-font: MetropolitanLine, sans-serif; } " +
+            ".leaflet-container { font-family: var(--london-map-font); }"
+    } else {
+        ""
+    }
+    return """
+        (() => {
+            let style = document.getElementById('london-map-font');
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'london-map-font';
+                document.head.appendChild(style);
+            }
+            style.textContent = ${Json.encodeToString(css)};
+        })();
+    """.trimIndent()
+}
 
 private const val PRODUCTION_BUS_POSITIONS_URL = "https://live.londontransporteta.co.uk"
 private const val BUS_MARKER_ANIMATION_MS = 480
@@ -221,7 +251,7 @@ internal const val UPDATE_LEAFLET_BUS_MARKERS = """
             badge.textContent = bus.routeNumber;
             badge.style.cssText = 'position:relative;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;' +
                 'border:2px solid white;border-radius:50%;color:white;box-shadow:0 1px 3px #0007;' +
-                'font:bold ' + (bus.routeNumber.length > 3 ? '9' : '12') + 'px sans-serif;background:' + color;
+                'font:bold ' + (bus.routeNumber.length > 3 ? '9' : '12') + 'px var(--london-map-font, sans-serif);background:' + color;
             let arrow = null;
             if (bearing !== null) {
                 const ns = 'http://www.w3.org/2000/svg';

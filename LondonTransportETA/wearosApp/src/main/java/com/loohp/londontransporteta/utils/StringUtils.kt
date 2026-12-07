@@ -24,14 +24,14 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.util.TypedValue
-import android.widget.TextView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -40,9 +40,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import androidx.wear.compose.material.LocalTextStyle
 import androidx.wear.protolayout.ColorBuilders
 import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
@@ -252,10 +254,15 @@ fun String.findOptimalSp(context: AppContext, targetWidth: Int, maxLines: Int, m
     return minSp
 }
 
-fun String.findTextLengthDp(context: AppContext, sp: Float): Float {
-    val textView = TextView(context.context)
-    textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-    return textView.paint.measureText(this).pixelsToDp(context)
+@Composable
+fun String.renderedWidthDp(fontSize: TextUnit): Float {
+    val textMeasurer = rememberTextMeasurer()
+    val layout = textMeasurer.measure(
+        text = AnnotatedString(this),
+        style = LocalTextStyle.current.copy(fontSize = fontSize),
+        maxLines = 1
+    )
+    return with(LocalDensity.current) { layout.size.width.toDp().value }
 }
 
 fun Collection<FormattingTextContentStyle>.toSpanStyles(): SpanStyle {

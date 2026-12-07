@@ -23,7 +23,6 @@ package com.loohp.londontransporteta.compose
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.LocalTextStyle
 import androidx.wear.compose.material.Text
 import com.loohp.londontransporteta.common.shared.Shared
 
@@ -77,7 +77,7 @@ inline fun DrawPhaseColorText(
             fontSize = fontSize,
             fontStyle = fontStyle,
             fontWeight = fontWeight,
-            fontFamily = fontFamily,
+            fontFamily = fontFamily ?: style.fontFamily,
             letterSpacing = letterSpacing,
             textDecoration = textDecoration,
             textAlign = textAlign?: TextAlign.Unspecified,
@@ -112,7 +112,7 @@ inline fun DrawPhaseColorText(
     minLines: Int = 1,
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     noinline onTextLayout: (TextLayoutResult) -> Unit = { /* do nothing */ },
-    style: TextStyle = androidx.wear.compose.material.LocalTextStyle.current
+    style: TextStyle = LocalTextStyle.current
 ) {
     BasicText(
         text = text,
@@ -121,7 +121,7 @@ inline fun DrawPhaseColorText(
             fontSize = fontSize,
             fontStyle = fontStyle,
             fontWeight = fontWeight,
-            fontFamily = fontFamily,
+            fontFamily = fontFamily ?: style.fontFamily,
             letterSpacing = letterSpacing,
             textDecoration = textDecoration,
             textAlign = textAlign?: TextAlign.Unspecified,
