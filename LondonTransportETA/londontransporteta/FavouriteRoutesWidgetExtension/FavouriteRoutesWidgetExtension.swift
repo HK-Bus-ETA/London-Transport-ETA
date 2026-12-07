@@ -9,6 +9,14 @@ import WidgetKit
 import SwiftUI
 import shared
 
+private func widgetDestinationText(_ destination: String, operatorName: String, size: CGFloat) -> Text {
+    let formatted = WidgetHelperKt.formatWidgetDestination(destination: destination, operatorName: operatorName)
+    return formatted.content.reduce(Text("")) { text, part in
+        let isSmall = part.style.contains { $0 is SmallContentStyle }
+        return text + Text(part.string).font(.system(size: isSmall ? size * 0.8 : size, weight: .bold))
+    }
+}
+
 struct Provider: AppIntentTimelineProvider {
     
     func placeholder(in context: Context) -> SimpleEntry {
@@ -102,8 +110,7 @@ struct FavouriteRoutesWidgetExtensionEntryView : View {
                                     .font(.system(size: 9.dynamicSize()))
                                     .minimumScaleFactor(0.1)
                             }
-                            Text(entry.extendedData?.resolvedDestName ?? route.dest)
-                                .font(.system(size: 13.dynamicSize(), weight: .bold))
+                            widgetDestinationText(entry.extendedData?.resolvedDestName ?? route.dest, operatorName: route.co, size: 13.dynamicSize())
                                 .minimumScaleFactor(0.1)
                         }
                         if let coSpecialRemark = route.coSpecialRemark {
@@ -180,8 +187,7 @@ struct FavouriteRoutesWidgetExtensionEntryView : View {
                                     .font(.system(size: 17.dynamicSize()))
                                     .minimumScaleFactor(0.08)
                             }
-                            Text(entry.extendedData?.resolvedDestName ?? route.dest)
-                                .font(.system(size: 23.dynamicSize(), weight: .bold))
+                            widgetDestinationText(entry.extendedData?.resolvedDestName ?? route.dest, operatorName: route.co, size: 23.dynamicSize())
                                 .minimumScaleFactor(0.08)
                         }
                         Spacer(minLength: 3)
@@ -282,8 +288,7 @@ struct FavouriteRoutesWidgetExtensionEntryView : View {
                                 if let prependTo = route.prependTo {
                                     Text(prependTo).font(.system(size: 17.dynamicSize()))
                                 }
-                                Text(entry.extendedData?.resolvedDestName ?? route.dest)
-                                    .font(.system(size: 23.dynamicSize(), weight: .bold))
+                                widgetDestinationText(entry.extendedData?.resolvedDestName ?? route.dest, operatorName: route.co, size: 23.dynamicSize())
                                     .minimumScaleFactor(0.1)
                             }
                         }

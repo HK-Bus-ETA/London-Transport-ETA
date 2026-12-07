@@ -21,7 +21,7 @@
 package com.loohp.londontransporteta.tiles
 
 import com.loohp.londontransporteta.common.objects.asLocalizedText
-import com.loohp.londontransporteta.common.objects.resolvedDest
+import com.loohp.londontransporteta.common.objects.resolvedDestFormatted
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -114,6 +114,7 @@ import com.loohp.londontransporteta.compose.userMarqueeMaxLines
 import com.loohp.londontransporteta.shared.WearOSShared
 import com.loohp.londontransporteta.theme.LondonTransportETATheme
 import com.loohp.londontransporteta.utils.adjustBrightness
+import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.clamp
 import com.loohp.londontransporteta.utils.dp
 import com.loohp.londontransporteta.utils.dpToPixels
@@ -478,12 +479,12 @@ fun SelectButton(numIndex: Int, favouriteRouteStop: FavouriteRouteStop, selectSt
                 val routeNumber = route.routeNumber
 
                 val stopId = favouriteRouteStop.stopId
-                val destName = route.resolvedDest(true)
+                val destName = route.resolvedDestFormatted(true)
                 val color = co.getColor(routeNumber, Color.White)
 
                 val operator = co.getDisplayName(routeNumber, Shared.language)
                 val mainText = operator.plus(" ").plus(co.getDisplayRouteNumber(routeNumber))
-                val routeText = destName[Shared.language]
+                val routeText = destName[Shared.language].asContentAnnotatedString().annotatedString
                 val subText = (if (co.isTrain || favouriteRouteStop.favouriteStopMode == FavouriteStopMode.CLOSEST) "" else index.toString().plus(". ")).plus(stopName[Shared.language])
                 Spacer(modifier = Modifier.size(5.dp))
                 Column (

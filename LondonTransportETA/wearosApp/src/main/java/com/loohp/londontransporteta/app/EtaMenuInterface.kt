@@ -21,7 +21,6 @@
 package com.loohp.londontransporteta.app
 
 import com.loohp.londontransporteta.common.objects.resolvedDest
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -50,10 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.buildAnnotatedString
@@ -183,10 +179,6 @@ fun EtaMenuElement(stopId: String, co: Operator, index: Int, stop: Stop, route: 
             }
             item {
                 Spacer(modifier = Modifier.size(10.scaledSize(instance).dp))
-                OpenOnWebButton(route, stopId, index, instance)
-            }
-            item {
-                Spacer(modifier = Modifier.size(10.scaledSize(instance).dp))
                 OpenMobileAppButton(route, stopId, index, instance)
             }
             item {
@@ -275,66 +267,6 @@ fun OpenMobileAppButton(route: Route, stopId: String, index: Int, instance: AppA
                     color = MaterialTheme.colors.primary,
                     fontSize = 14F.scaledSize(instance).sp,
                     text = "Open on Mobile"
-                )
-            }
-        }
-    )
-}
-
-@Composable
-fun OpenOnWebButton(route: Route, stopId: String, index: Int, instance: AppActiveContext) {
-    val haptics = LocalHapticFeedback.current
-    AdvanceButton (
-        modifier = Modifier
-            .padding(20.dp, 0.dp)
-            .width(220.scaledSize(instance).dp)
-            .heightIn(min = 50.scaledSize(instance).sp.dp),
-        shape = RoundedCornerShape(25.scaledSize(instance).dp),
-        onClick = instance.handleWebpages(route.getDeepLink(instance, stopId, index), false, haptics.common),
-        colors = ButtonDefaults.buttonColors(
-            backgroundColor = MaterialTheme.colors.secondary,
-            contentColor = MaterialTheme.colors.primary
-        ),
-        content = {
-            Image(
-                modifier = Modifier.matchParentSize(),
-                painter = painterResource(R.mipmap.icon_circle),
-                contentScale = ContentScale.FillWidth,
-                colorFilter = ColorFilter.tint(Color(0xC1000000), BlendMode.Multiply),
-                contentDescription = null
-            )
-            Row (
-                modifier = Modifier.padding(5.dp, 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Box (
-                    modifier = Modifier
-                        .padding(5.dp, 5.dp)
-                        .width(30.scaledSize(instance).sp.clamp(max = 30.dp).dp)
-                        .height(30.scaledSize(instance).sp.clamp(max = 30.dp).dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF3D3D3D))
-                        .align(Alignment.Top),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        modifier = Modifier
-                            .padding(3.dp, 3.dp)
-                            .size(17F.scaledSize(instance).sp.dp),
-                        painter = painterResource(R.drawable.baseline_phone_android_24),
-                        tint = Color(0xFFFFE15E),
-                        contentDescription = "Open on the web"
-                    )
-                }
-                Text(
-                    modifier = Modifier
-                        .padding(0.dp, 0.dp, 5.dp, 0.dp)
-                        .fillMaxWidth(),
-                    textAlign = TextAlign.Start,
-                    color = MaterialTheme.colors.primary,
-                    fontSize = 14F.scaledSize(instance).sp,
-                    text = "Open on the web"
                 )
             }
         }

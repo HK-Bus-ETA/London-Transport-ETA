@@ -50,6 +50,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.loohp.londontransporteta.MainActivity
 import com.loohp.londontransporteta.appcontext.context
 import com.loohp.londontransporteta.common.appcontext.AppContext
+import com.loohp.londontransporteta.common.objects.LocalizedFormattedText
 import com.loohp.londontransporteta.common.objects.LocalizedText
 import com.loohp.londontransporteta.common.objects.Coordinates
 import com.loohp.londontransporteta.common.objects.FavouriteResolvedStop
@@ -60,8 +61,8 @@ import com.loohp.londontransporteta.common.objects.idBound
 import com.loohp.londontransporteta.common.objects.isTrain
 import com.loohp.londontransporteta.common.objects.resolveStop
 import com.loohp.londontransporteta.common.objects.resolveStops
-import com.loohp.londontransporteta.common.objects.resolvedDest
-import com.loohp.londontransporteta.common.objects.resolvedDestWithBranch
+import com.loohp.londontransporteta.common.objects.resolvedDestFormatted
+import com.loohp.londontransporteta.common.objects.resolvedDestWithBranchFormatted
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
@@ -74,6 +75,7 @@ import com.loohp.londontransporteta.common.utils.londonZoneId
 import com.loohp.londontransporteta.common.utils.indexesOf
 import com.loohp.londontransporteta.shared.WearOSShared
 import com.loohp.londontransporteta.utils.addContentAnnotatedString
+import com.loohp.londontransporteta.common.utils.asFormattedText
 import com.loohp.londontransporteta.utils.adjustBrightness
 import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.clampSp
@@ -380,9 +382,12 @@ class EtaTileServiceCommon {
                 ).build()
         }
 
-        private fun subTitle(destName: LocalizedText, gpsStop: Boolean, routeNumber: String, co: Operator, context: AppContext): LayoutElementBuilders.Text {
-            val name = co.getDisplayRouteNumber(routeNumber) + " " + destName[Shared.language] + (if (gpsStop) (" - Closest") else "")
-            return LayoutElementBuilders.Text.Builder()
+        private fun subTitle(destName: LocalizedFormattedText, gpsStop: Boolean, routeNumber: String, co: Operator, context: AppContext): LayoutElementBuilders.Spannable {
+            val text = (co.getDisplayRouteNumber(routeNumber) + " ").asFormattedText() + destName[Shared.language] +
+                (if (gpsStop) " - Closest" else "").asFormattedText()
+            val textSize = text.string.findOptimalSp(context, targetWidth(context, 35), 1, 1F, 11F)
+                .clampSp(context, dpMax = 11F)
+            return LayoutElementBuilders.Spannable.Builder()
                 .setModifiers(
                     ModifiersBuilders.Modifiers.Builder()
                         .setPadding(
@@ -393,18 +398,14 @@ class EtaTileServiceCommon {
                         )
                         .build()
                 )
-                .setText(name)
                 .setMaxLines(1)
-                .setFontStyle(
-                    FontStyle.Builder()
-                        .setSize(
-                            DimensionBuilders.sp(name.findOptimalSp(context, targetWidth(context, 35), 1, 1F, 11F).clampSp(context, dpMax = 11F))
-                        )
-                        .setColor(
-                            ColorProp.Builder(Color.White.toArgb()).build()
-                        )
-                        .build()
-                ).build()
+                .addContentAnnotatedString(
+                    text.asContentAnnotatedString(),
+                    textSize,
+                    defaultFontStyle = { it.setColor(ColorProp.Builder(Color.White.toArgb()).build()) },
+                    imageSizeProvider = null,
+                )
+                .build()
         }
 
         @androidx.annotation.OptIn(androidx.wear.protolayout.expression.ProtoLayoutExperimental::class)
@@ -516,11 +517,11 @@ class EtaTileServiceCommon {
             val branches = Registry.getInstanceNoUpdateCheck(context).getAllBranchRoutes(routeNumber, route.idBound(co), co)
             val currentBranch = branches.currentBranchStatus(currentLocalDateTime(), context, false).asSequence().sortedByDescending { it.value.activeness }.first().key
             val destName = if (co.isTrain) {
-                route.resolvedDest(true)
+                route.resolvedDestFormatted(true)
             } else if (stopData?.branchIds?.contains(currentBranch) != false) {
-                route.resolvedDestWithBranch(true, currentBranch, index, stopId, context)
+                route.resolvedDestWithBranchFormatted(true, currentBranch, index, stopId, context)
             } else {
-                route.resolvedDest(true)
+                route.resolvedDestFormatted(true)
             }
 
             val color = if (eta == null) {

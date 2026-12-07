@@ -47,9 +47,7 @@ actual val FavouriteRouteStop.platformDisplayInfo: JsonObject? get() = buildJson
         }
     })
     put("prependTo", routeDestinationPrefix[Shared.language])
-    route.resolvedDest(false).let {
-        put("dest", it[Shared.language])
-    }
+    put("dest", route.dest[Shared.language])
     if (route.isCircular) {
         put("coSpecialRemark", "From ${route.orig.en}")
     } else {

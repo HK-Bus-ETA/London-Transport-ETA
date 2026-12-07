@@ -209,11 +209,11 @@ struct EtaTileConfigurationView: AppScreenView {
 
                     let co = favouriteRouteStop.co
                     let routeNumber = route.routeNumber
-                    let destName = route.resolvedDest(prependTo: true)
+                    let destName = route.resolvedDestFormatted(prependTo: true, style: KotlinArray(size: 0) { _ in nil })
                     let color = favouriteRouteStop.co.getColor(routeNumber: routeNumber, elseColor: 0xFFFFFFFF as Int64)
                     let operatorName = favouriteRouteStop.co.getDisplayName(routeNumber: routeNumber, language: Shared().language, elseName: "???")
                     let mainText = "\(operatorName) \(favouriteRouteStop.co.getDisplayRouteNumber(routeNumber: routeNumber, shortened: false))"
-                    let routeText = destName.get(language: Shared().language)
+                    let routeText = destName.get(language: Shared().language).asAttributedString(defaultFontSize: 17.scaled(appContext, true))
                     let subText = ((co.isTrain || favouriteRouteStop.favouriteStopMode == FavouriteStopMode.closest ? "" : "\(index). ") + stopName.get(language: Shared().language)).asAttributedString()
                     
                     VStack(alignment: .leading, spacing: 0) {

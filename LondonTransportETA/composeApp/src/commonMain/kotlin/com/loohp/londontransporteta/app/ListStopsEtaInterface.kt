@@ -168,6 +168,7 @@ import com.loohp.londontransporteta.common.objects.remove
 import com.loohp.londontransporteta.common.objects.removeStop
 import com.loohp.londontransporteta.common.objects.resolveSpecialRemark
 import com.loohp.londontransporteta.common.objects.resolvedDest
+import com.loohp.londontransporteta.common.objects.resolvedDestFormatted
 import com.loohp.londontransporteta.common.objects.toStopIndexed
 import com.loohp.londontransporteta.common.services.AlightReminderService
 import com.loohp.londontransporteta.common.services.AlightReminderServiceState
@@ -2633,7 +2634,9 @@ fun PipModeInterface(
                         lineHeight = 1.1F.em,
                         text = buildAnnotatedString {
                             append(routeDestinationPrefix[Shared.language], SpanStyle(fontSize = TextUnit.Small))
-                            append(route.resolvedDest(false)[Shared.language], SpanStyle(fontWeight = FontWeight.Bold))
+                            pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                            append(route.resolvedDestFormatted(false)[Shared.language].asContentAnnotatedString().annotatedString)
+                            pop()
                         },
                         maxLines = 1
                     )

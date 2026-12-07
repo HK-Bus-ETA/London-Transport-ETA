@@ -233,18 +233,23 @@ struct FavView: AppScreenView {
                     let currentBranch = AppContextWatchOSKt.findMostActiveRoute(TimetableUtilsKt.currentBranchStatus(branches, time: TimeUtilsKt.currentLocalDateTime(), context: appContext, resolveSpecialRemark: false))
                     let destName = {
                         if co.isTrain {
-                            return route.resolvedDest(prependTo: false)
+                            return route.resolvedDestFormatted(prependTo: false, style: KotlinArray(size: 0) { _ in nil })
                         } else if stopData?.branchIds.contains(currentBranch) != false {
-                            return route.resolvedDestWithBranch(prependTo: false, branch: currentBranch, selectedStop: index.asInt32(), selectedStopId: stopId, context: appContext)
+                            return route.resolvedDestWithBranchFormatted(prependTo: false, branch: currentBranch, selectedStop: index.asInt32(), selectedStopId: stopId, context: appContext, style: KotlinArray(size: 0) { _ in nil })
                         } else {
-                            return route.resolvedDest(prependTo: false)
+                            return route.resolvedDestFormatted(prependTo: false, style: KotlinArray(size: 0) { _ in nil })
                         }
                     }()
                     
                     let color = favouriteRouteStop.co.getColor(routeNumber: routeNumber, elseColor: 0xFFFFFFFF as Int64)
                     let operatorName = favouriteRouteStop.co.getDisplayName(routeNumber: routeNumber, language: Shared().language, elseName: "???")
                     let mainText = "\(operatorName) \(favouriteRouteStop.co.getDisplayRouteNumber(routeNumber: routeNumber, shortened: false))"
-                    let routeText = destName.get(language: Shared().language)
+                    let destinationSize = 17.scaled(appContext, true)
+                    let destinationWeight: UIFont.Weight = Shared().disableBoldDest ? .regular : .bold
+                    let routeText = destName.get(language: Shared().language).asAttributedString(
+                        defaultFontSize: destinationSize,
+                        defaultWeight: destinationWeight
+                    )
                     
                     let subText = {
                         var text = ((co.isTrain ? "" : "\(index). ") + stopName.get(language: Shared().language)).asAttributedString()
@@ -269,7 +274,7 @@ struct FavView: AppScreenView {
                                 .foregroundColor(.white)
                             UserMarqueeText(
                                 text: routeText,
-                                font: UIFont.metropolitan(ofSize: 17.scaled(appContext, true), weight: Shared().disableBoldDest ? .regular : .bold),
+                                font: UIFont.metropolitan(ofSize: destinationSize, weight: destinationWeight),
                                 marqueeStartDelay: 2,
                                 marqueeAlignment: .leadingFirstTextBaseline
                             )

@@ -147,20 +147,32 @@ fun LocalizedText.extractCircularBracket(): LocalizedText {
 }
 
 fun Route.resolvedDest(prependTo: Boolean): LocalizedText {
-    return if (prependTo) dest.prependTo() else dest
+    val destination = dest.withBusDestinationQualifier(co.firstCo())
+    return if (prependTo) destination.prependTo() else destination
 }
 
-private fun LocalizedText.formatRouteDestination(
+private fun LocalizedText.busDestinationParts(operator: Operator?): Pair<LocalizedText, String>? {
+    if (operator != Operator.BUSES) return null
+    val destination = en.substringBefore(',').trim()
+    val qualifier = en.substringAfter(',', "").trim()
+    if (destination.isEmpty() || qualifier.isEmpty()) return null
+    return LocalizedText(destination) to " ($qualifier)"
+}
+
+private fun LocalizedText.withBusDestinationQualifier(operator: Operator?): LocalizedText {
+    val (destination, qualifier) = busDestinationParts(operator) ?: return this
+    return destination + qualifier.asLocalizedText()
+}
+
+internal fun LocalizedText.formatRouteDestination(
     operator: Operator?,
     prependTo: Boolean,
     vararg style: FormattingTextContentStyle
 ): LocalizedFormattedText {
-    val destination = en.substringBefore(',').trim()
-    val qualifier = en.substringAfter(',', "").trim()
-    val hasQualifier = operator == Operator.BUSES && destination.isNotEmpty() && qualifier.isNotEmpty()
-    val main = if (hasQualifier) LocalizedText(destination) else this
+    val parts = busDestinationParts(operator)
+    val main = parts?.first ?: this
     val formatted = if (prependTo) main.prependToFormatted(*style) else main.asFormattedText(*style)
-    return if (hasQualifier) formatted + (" ($qualifier)".asLocalizedText()).asFormattedText(SmallSize, *style) else formatted
+    return if (parts != null) formatted + parts.second.asLocalizedText().asFormattedText(SmallSize, *style) else formatted
 }
 
 fun Route.resolvedDestFormatted(prependTo: Boolean, vararg style: FormattingTextContentStyle): LocalizedFormattedText {
@@ -179,7 +191,7 @@ fun StopIndexedRouteSearchResultEntry.resolvedDest(prependTo: Boolean, context: 
             val stopIndex = stops.indexesOf { it.stopId == stopInfo!!.stopId }.minByOrNull { (it - stopInfoIndex).absoluteValue }
             if (stopIndex != null && stopIndex + 1 >= middleIndex) {
                 var dest = stops.last().stop.name
-                dest = LocalizedText(dest.en.remove(busTerminusEnRegex))
+                dest = LocalizedText(dest.en.remove(busTerminusEnRegex)).withBusDestinationQualifier(co)
                 dest.let { if (prependTo) it.prependTo() else it } + route!!.dest.extractCircularBracket()
             } else {
                 route!!.resolvedDest(prependTo)
@@ -212,7 +224,8 @@ fun StopIndexedRouteSearchResultEntry.resolvedDestFormatted(prependTo: Boolean, 
 }
 
 fun Route.resolvedDestWithBranch(prependTo: Boolean, branch: Route): LocalizedText {
-    return if (prependTo) branch.dest.prependTo() else branch.dest
+    val destination = branch.dest.withBusDestinationQualifier(co.firstCo())
+    return if (prependTo) destination.prependTo() else destination
 }
 
 fun Route.resolvedDestWithBranchFormatted(prependTo: Boolean, branch: Route, vararg style: FormattingTextContentStyle): LocalizedFormattedText {
@@ -232,7 +245,7 @@ fun Route.resolvedDestWithBranch(prependTo: Boolean, branch: Route, selectedStop
             val stopIndex = stops.indexesOf { it.stopId == selectedStopId }.minByOrNull { (it - selectedStop).absoluteValue }
             if (stopIndex != null && stopIndex + 1 >= middleIndex) {
                 var dest = stops.last().stop.name
-                dest = LocalizedText(dest.en.remove(busTerminusEnRegex))
+                dest = LocalizedText(dest.en.remove(busTerminusEnRegex)).withBusDestinationQualifier(co)
                 dest.let { if (prependTo) it.prependTo() else it } + branch.dest.extractCircularBracket()
             } else {
                 resolvedDestWithBranch(prependTo, branch)

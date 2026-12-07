@@ -110,8 +110,8 @@ import com.loohp.londontransporteta.common.objects.idBound
 import com.loohp.londontransporteta.common.objects.isTrain
 import com.loohp.londontransporteta.common.objects.removeFavouriteRouteStop
 import com.loohp.londontransporteta.common.objects.resolveStop
-import com.loohp.londontransporteta.common.objects.resolvedDest
-import com.loohp.londontransporteta.common.objects.resolvedDestWithBranch
+import com.loohp.londontransporteta.common.objects.resolvedDestFormatted
+import com.loohp.londontransporteta.common.objects.resolvedDestWithBranchFormatted
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
@@ -138,6 +138,7 @@ import com.loohp.londontransporteta.utils.Small
 import com.loohp.londontransporteta.utils.adjustBrightness
 import com.loohp.londontransporteta.utils.append
 import com.loohp.londontransporteta.utils.asAnnotatedString
+import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.checkLocationPermission
 import com.loohp.londontransporteta.utils.clamp
 import com.loohp.londontransporteta.utils.dp
@@ -543,18 +544,18 @@ fun FavButton(numIndex: Int, favouriteRouteStop: FavouriteRouteStop, etaResults:
                 val branches = Registry.getInstance(instance).getAllBranchRoutes(routeNumber, route.idBound(co), co)
                 val currentBranch = branches.currentBranchStatus(currentLocalDateTime(), instance, false).asSequence().sortedByDescending { it.value.activeness }.first().key
                 val destName = if (co.isTrain) {
-                    route.resolvedDest(false)
+                    route.resolvedDestFormatted(false)
                 } else if (stopData?.branchIds?.contains(currentBranch) != false) {
-                    route.resolvedDestWithBranch(false, currentBranch, index, stopId, instance)
+                    route.resolvedDestWithBranchFormatted(false, currentBranch, index, stopId, instance)
                 } else {
-                    route.resolvedDest(false)
+                    route.resolvedDestFormatted(false)
                 }
 
                 val color = co.getColor(routeNumber, Color.White)
 
                 val operator = co.getDisplayName(routeNumber, Shared.language)
                 val mainText = operator.plus(" ").plus(co.getDisplayRouteNumber(routeNumber))
-                val routeText = destName[Shared.language]
+                val routeText = destName[Shared.language].asContentAnnotatedString().annotatedString
                 val subText = buildAnnotatedString {
                     append((if (co.isTrain) "" else index.toString().plus(". ")).plus(stopName.en))
                     if (gpsStop) {

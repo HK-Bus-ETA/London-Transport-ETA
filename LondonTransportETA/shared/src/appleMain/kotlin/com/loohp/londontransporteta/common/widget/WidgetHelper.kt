@@ -30,7 +30,10 @@ import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.objects.WidgetPrecomputedData
 import com.loohp.londontransporteta.common.objects.WidgetStopData
 import com.loohp.londontransporteta.common.objects.isBus
-import com.loohp.londontransporteta.common.objects.resolvedDestWithBranch
+import com.loohp.londontransporteta.common.objects.Operator
+import com.loohp.londontransporteta.common.objects.asLocalizedText
+import com.loohp.londontransporteta.common.objects.formatRouteDestination
+import com.loohp.londontransporteta.common.utils.FormattedText
 import com.loohp.londontransporteta.common.utils.LocationPriority
 import com.loohp.londontransporteta.common.utils.currentBranchStatus
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
@@ -120,6 +123,11 @@ private fun FavouriteRouteStop.resolveStopWidget(stops: List<WidgetStopData>, br
         .withIndex()
         .minBy { it.value.stop.location.distance(origin) }
         .let { FavouriteResolvedStop(it.index + 1, it.value.stopId, it.value.stop, branches.getOrElse(it.value.route) { branches.first() }) }
+}
+
+fun formatWidgetDestination(destination: String, operatorName: String): FormattedText {
+    val operator = Operator.BUSES.takeIf { it.name == operatorName }
+    return destination.asLocalizedText().formatRouteDestination(operator, prependTo = false).en
 }
 
 fun LocalDateTime.formatTimeWidget(): String {
@@ -253,7 +261,7 @@ fun buildWidgetData(precomputedData: String): ExtendedWidgetData {
             .first()
             .key
         GC.collect()
-        val resolvedDestName = route.resolvedDestWithBranch(false, currentBranch)[language]
+        val resolvedDestName = currentBranch.dest[language]
         GC.collect()
         val widgetResults = getEtaWidget(resolved.stopId, resolved.index, widgetPrecomputedData.co, route, widgetPrecomputedData)
         val etaLines = widgetResults.lines.takeIf { it.isNotEmpty() }?: listOf(element = ("No scheduled departures").toWidgetLineEntry())

@@ -135,11 +135,11 @@ struct EtaTileView: View {
         let currentBranch = AppContextWatchOSKt.findMostActiveRoute(TimetableUtilsKt.currentBranchStatus(branches, time: TimeUtilsKt.currentLocalDateTime(), context: appContext, resolveSpecialRemark: false))
         let destName = {
             if co.isTrain {
-                return route.resolvedDest(prependTo: true)
+                return route.resolvedDestFormatted(prependTo: true, style: KotlinArray(size: 0) { _ in nil })
             } else if stopData?.branchIds.contains(currentBranch) != false {
-                return route.resolvedDestWithBranch(prependTo: true, branch: currentBranch, selectedStop: index.asInt32(), selectedStopId: stopId, context: appContext)
+                return route.resolvedDestWithBranchFormatted(prependTo: true, branch: currentBranch, selectedStop: index.asInt32(), selectedStopId: stopId, context: appContext, style: KotlinArray(size: 0) { _ in nil })
             } else {
-                return route.resolvedDest(prependTo: true)
+                return route.resolvedDestFormatted(prependTo: true, style: KotlinArray(size: 0) { _ in nil })
             }
         }()
         
@@ -181,7 +181,11 @@ struct EtaTileView: View {
                                     appContext.startActivity(appIntent: newAppIntent(appContext, AppScreen.eta, data))
                                 }
                         )
-                    Text(co.getDisplayRouteNumber(routeNumber: route.routeNumber, shortened: false) + " " + destName.get(language: Shared().language) + (gpsStop ? (" - Closest") : ""))
+                    let destinationSize = 12.scaled(appContext, true)
+                    let routeNumberText = (co.getDisplayRouteNumber(routeNumber: route.routeNumber, shortened: false) + " ").asAttributedString()
+                    let destination = destName.get(language: Shared().language).asAttributedString(defaultFontSize: destinationSize)
+                    let closest = (gpsStop ? " - Closest" : "").asAttributedString()
+                    Text(routeNumberText + destination + closest)
                         .foregroundColor(colorInt(0xFFFFFFFF).asColor())
                         .lineLimit(1)
                         .autoResizing(maxSize: 12.scaled(appContext, true))
