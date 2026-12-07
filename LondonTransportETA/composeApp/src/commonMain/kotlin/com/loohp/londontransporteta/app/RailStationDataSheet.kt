@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.Stop
 import com.loohp.londontransporteta.common.objects.elizabethSurfaceToThroughStation
+import com.loohp.londontransporteta.common.objects.idBound
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
 import com.loohp.londontransporteta.compose.ArrowDropDown
 import com.loohp.londontransporteta.compose.PlatformDropdownMenu
@@ -75,6 +76,7 @@ internal fun RailStationDataSheet(
     line: Operator,
     stops: Map<String, Stop>,
     cache: RailStationDataCache,
+    directions: List<RailMapDepartureDirection>,
     back: () -> Unit
 ) {
     var attempt by remember { mutableStateOf(0) }
@@ -137,7 +139,7 @@ internal fun RailStationDataSheet(
             }
             panel == RailStationPanel.FIRST_LAST && timetable != null && date != null -> {
                 item { ServiceDatePicker(dates, date) { selectedDate = it.toString() } }
-                firstLastRows(date, timetable, stationIds, line, stops)
+                firstLastRows(date, timetable, stationIds, line, stops, directions)
                 item {
                     val (sourceName, source) = if (line == Operator.ELIZABETH || line.modeLabel == "LO") {
                         "GB Transit and National Rail" to "https://planarnetwork.github.io/gb-transit/feeds/using-this-data/"
@@ -195,7 +197,8 @@ private fun LazyListScope.firstLastRows(
     timetable: RailFirstLast,
     stationIds: Set<String>,
     line: Operator,
-    stops: Map<String, Stop>
+    stops: Map<String, Stop>,
+    directions: List<RailMapDepartureDirection>
 ) {
     val scheduled = stationIds.mapNotNull { id ->
         val trips = timetable.stations[id]?.get(line.name).orEmpty()
@@ -206,7 +209,12 @@ private fun LazyListScope.firstLastRows(
         item { PlatformText("No scheduled departures are listed for this date.", Modifier.padding(16.dp)) }
         return
     }
+    val headingOrder = directions.mapIndexed { index, direction -> direction.heading to index }.toMap()
     for ((id, departures) in scheduled) {
+        val byHeading = departures.groupBy { (trip, _) ->
+            firstLastDirectionHeading(id, trip, directions)
+                ?: "To ${stops[trip.destinationId]?.name?.en?.stationDestinationHeading()?.takeIf { it.isNotBlank() } ?: trip.destinationId}"
+        }.entries.sortedWith(compareBy({ headingOrder[it.key] ?: Int.MAX_VALUE }, { it.key }))
         item {
             Column(Modifier.padding(horizontal = 12.dp)) {
                 if (line == Operator.ELIZABETH && id in elizabethSurfaceToThroughStation.keys) {
@@ -215,9 +223,9 @@ private fun LazyListScope.firstLastRows(
                     PlatformText("Elizabeth line platforms", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
                 }
                 DepartureRow("Destination", "First", "Last", heading = true)
-                for ((direction, trips) in departures.groupBy { it.first.direction }.entries.sortedBy { it.key }) {
+                for ((heading, trips) in byHeading) {
                     PlatformText(
-                        text = direction.replaceFirstChar { it.titlecase() },
+                        text = heading,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
@@ -234,6 +242,35 @@ private fun LazyListScope.firstLastRows(
             }
         }
     }
+}
+
+private fun firstLastDirectionHeading(
+    stationId: String,
+    trip: RailDepartureTimes,
+    directions: List<RailMapDepartureDirection>
+): String? {
+    val matches = directions.mapNotNull { direction ->
+        val score = direction.variants.maxOfOrNull { branch ->
+            val route = branch.route!!
+            val path = route.stops.getValue(branch.co)
+            val stationIndex = path.indexOf(stationId)
+            if (stationIndex !in 0 until path.lastIndex) {
+                0
+            } else {
+                val sameDirection = route.idBound(branch.co).substringBefore(':') == trip.direction
+                // Match the ordered path first. Timetable direction flags can differ from the ETA feed.
+                val destinationAhead = path.lastIndexOf(trip.destinationId) > stationIndex
+                if (destinationAhead) {
+                    (if (sameDirection) 4 else 2) + if (path.last() == trip.destinationId) 1 else 0
+                } else {
+                    if (sameDirection) 1 else 0
+                }
+            }
+        } ?: 0
+        direction.heading.takeIf { score > 0 }?.let { it to score }
+    }
+    val best = matches.maxOfOrNull { it.second } ?: return null
+    return matches.filter { it.second == best }.map { it.first }.distinct().singleOrNull()
 }
 
 private fun Int.departureClockTime(): String {

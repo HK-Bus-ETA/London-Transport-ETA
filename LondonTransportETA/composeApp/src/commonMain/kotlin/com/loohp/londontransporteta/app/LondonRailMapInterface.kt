@@ -155,6 +155,7 @@ import com.loohp.londontransporteta.common.objects.FavouriteStop
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.RailPlatformAccess
 import com.loohp.londontransporteta.common.objects.RailStationInfo
+import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.objects.RouteSearchResultEntry
 import com.loohp.londontransporteta.common.objects.StopInfo
 import com.loohp.londontransporteta.common.objects.elizabethSurfaceToThroughStation
@@ -1058,10 +1059,54 @@ private val stationHeaderColor = Color(0xFF001F50)
 private val stationDestinationBrackets = Regex("""\([^()]*\)|\[[^\[\]]*\]""")
 private val stationDestinationSpacing = Regex("""\s+""")
 
-private fun String.stationDestinationHeading(): String = replace(stationDestinationBrackets, " ")
+internal fun String.stationDestinationHeading(): String = replace(stationDestinationBrackets, " ")
     .replace(londonRailViaSuffix, "")
     .replace(stationDestinationSpacing, " ")
     .trim()
+
+internal data class RailMapDepartureDirection(
+    val entries: List<RouteSearchResultEntry>,
+    val heading: String,
+    val variants: List<RouteSearchResultEntry>
+)
+
+private fun railMapDepartureDirections(
+    co: Operator,
+    routes: List<RouteSearchResultEntry>,
+    lineRoutes: List<Route>
+): List<RailMapDepartureDirection> {
+    val crowded = lineRoutes.groupBy { it.idBound(co).substringBefore(':') }
+        .values.any { variants -> variants.map { it.stops[co]?.lastOrNull() }.distinct().size > 2 }
+    return routes.groupBy { entry ->
+        val route = entry.route!!
+        if (crowded) route.idBound(co).substringBefore(':')
+        else route.londonRailGroup(co) ?: route.idBound(co)
+    }.values.map { variants ->
+        val entries = variants.groupBy { entry ->
+            val route = entry.route!!
+            entry.stopInfo!!.stopId to (route.londonRailGroup(co) ?: route.idBound(co))
+        }.values.map { branches ->
+            branches.maxBy { entry ->
+                val points = entry.route!!.stops.getValue(co)
+                points.size - points.indexOf(entry.stopInfo!!.stopId)
+            }
+        }
+        val destinations = variants.mapNotNull { branch ->
+            val points = branch.route!!.stops.getValue(co)
+            branch.route!!.dest.en.takeIf { branch.stopInfo!!.stopId != points.lastOrNull() }
+        }.map { it.stationDestinationHeading() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .sorted()
+        val heading = if (destinations.isEmpty()) {
+            val destination = entries.first().route!!.dest.en
+            destination.stationDestinationHeading().ifBlank { destination }
+        } else {
+            "To ${destinations.joinToString(" / ")}"
+        }
+        RailMapDepartureDirection(entries, heading, variants)
+    }.sortedBy { it.heading }
+}
 
 @Composable
 internal fun StationSheetHeading(title: String, station: Boolean = false) {
@@ -1111,6 +1156,12 @@ private fun RailMapStationSheet(
             val stopId = route.stops[operator]?.firstOrNull { it in stationIds } ?: return@mapNotNull null
             RouteSearchResultEntry(key, route, operator, StopInfo(stopId, stops[stopId], 0.0, operator), null, false)
         }.groupBy { it.co }.entries.sortedBy { it.key.ordinal }
+    }
+    val directionsByLine = remember(groups, registry) {
+        val lineRoutes = registry.getRouteList().values.groupBy { it.co.firstOrNull() }
+        groups.associate { (operator, entries) ->
+            operator to railMapDepartureDirections(operator, entries, lineRoutes[operator].orEmpty())
+        }
     }
     val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en } ?: "Station"
     val lines = remember(groups, nationalRailBoards.isNotEmpty()) {
@@ -1174,7 +1225,7 @@ private fun RailMapStationSheet(
         val panel = stationPanel
         if (panel != null && selected != null) {
             RailStationDataSheet(
-                panel, name, stationDataIds, selected, stops, stationDataCache,
+                panel, name, stationDataIds, selected, stops, stationDataCache, directionsByLine[selected].orEmpty(),
                 back = { stationPanel = null }
             )
             return@PlatformModalBottomSheet
@@ -1262,42 +1313,7 @@ private fun RailMapStationSheet(
                         return@HorizontalPager
                     }
                     val (co, routes) = group
-                    val directions = remember(routes, registry) {
-                        val crowded = registry.getRouteList().values.asSequence()
-                            .filter { it.co.firstOrNull() == co }
-                            .groupBy { it.idBound(co).substringBefore(':') }
-                            .values.any { variants -> variants.map { it.stops[co]?.lastOrNull() }.distinct().size > 2 }
-                        val byDirection = routes.groupBy { entry ->
-                            val route = entry.route!!
-                            if (crowded) route.idBound(co).substringBefore(':')
-                            else route.londonRailGroup(co) ?: route.idBound(co)
-                        }
-                        byDirection.values.map { variants ->
-                            val entries = variants.groupBy { entry ->
-                                val route = entry.route!!
-                                entry.stopInfo!!.stopId to (route.londonRailGroup(co) ?: route.idBound(co))
-                            }.values.map { branches ->
-                                branches.maxBy { entry ->
-                                    val points = entry.route!!.stops.getValue(co)
-                                    points.size - points.indexOf(entry.stopInfo!!.stopId)
-                                }
-                            }
-                            val destinations = variants.mapNotNull { branch ->
-                                val points = branch.route!!.stops.getValue(co)
-                                branch.route!!.dest.en.takeIf { branch.stopInfo!!.stopId != points.lastOrNull() }
-                            }.map { it.stationDestinationHeading() }
-                                .filter { it.isNotEmpty() }
-                                .distinctBy { it.lowercase() }
-                                .sorted()
-                            val heading = if (destinations.isEmpty()) {
-                                val destination = entries.first().route!!.dest.en
-                                destination.stationDestinationHeading().ifBlank { destination }
-                            } else {
-                                "To ${destinations.joinToString(" / ")}"
-                            }
-                            entries to heading
-                        }.sortedBy { it.second }
-                    }
+                    val directions = directionsByLine[co].orEmpty()
                     LazyColumn(Modifier.fillMaxSize()) {
                         item {
                             val line = co.name
@@ -1325,7 +1341,7 @@ private fun RailMapStationSheet(
                                 }
                             }
                         }
-                        items(directions, key = { it.first.first().routeKey }) { (entries, heading) ->
+                        items(directions, key = { it.entries.first().routeKey }) { (entries, heading) ->
                             RailMapDepartures(
                                 instance, entries, heading,
                                 active = appActive && pager.currentPage == page,

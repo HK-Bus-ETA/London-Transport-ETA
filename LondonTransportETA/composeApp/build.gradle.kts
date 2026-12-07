@@ -202,7 +202,7 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 35
+        versionCode = 37
         versionName = "1.0.0"
     }
     packaging {
