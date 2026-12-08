@@ -363,8 +363,6 @@ inline fun List<FavouriteRouteStop>.resolveStops(context: AppContext, originGett
     }
 }
 
-val Operator.flatFare: String? get() = if (this === Operator.BUSES) "£1.85" else null
-
 inline fun Collection<Operator>.firstCo(): Operator? {
     return Operator.values().firstOrNull { contains(it) }
 }

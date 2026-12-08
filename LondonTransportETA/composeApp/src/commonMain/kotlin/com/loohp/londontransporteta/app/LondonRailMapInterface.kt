@@ -20,7 +20,14 @@
 
 package com.loohp.londontransporteta.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -501,10 +508,13 @@ private fun constrainPan(pan: Offset, size: IntSize, zoom: Float, bottomClearanc
 internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     var index by remember { mutableStateOf<RailMapIndex?>(null) }
     var bundledStationInfo by remember { mutableStateOf<Map<String, RailStationInfo>>(emptyMap()) }
-    var nationalRailStations by remember { mutableStateOf(NationalRailMapStations()) }
+    var bundledNationalRailStations by remember { mutableStateOf(NationalRailMapStations()) }
+    val catalogueBaseUrl = instance.londonCatalogueBaseUrl
+    var publishedNationalRailStations by remember(catalogueBaseUrl) { mutableStateOf<NationalRailMapStations?>(null) }
+    val nationalRailStations = publishedNationalRailStations ?: bundledNationalRailStations
     LaunchedEffect(Unit) {
         try {
-            nationalRailStations = withContext(Dispatchers.Default) {
+            bundledNationalRailStations = withContext(Dispatchers.Default) {
                 Json.decodeFromString<NationalRailMapStations>(
                     Res.readBytes("files/rail-map/national-rail-stations.json").decodeToString()
                 )
@@ -532,6 +542,19 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
     var appActive by remember { mutableStateOf(true) }
     RestartEffect { appActive = true }
     PauseEffect { appActive = false }
+    LaunchedEffect(catalogueBaseUrl, isOnPage, appActive) {
+        if (!isOnPage || !appActive || catalogueBaseUrl.isNullOrBlank()) return@LaunchedEffect
+        val url = "${catalogueBaseUrl.trimEnd('/')}/national-rail-stations.json"
+        while (true) {
+            val stations = withTimeoutOrNull(15_000) {
+                withContext(Dispatchers.Default) { getJSONResponse<NationalRailMapStations>(url) }
+            }?.takeIf { it.boards.isNotEmpty() && it.stops.isNotEmpty() &&
+                it.stops.values.all { codes -> codes.isNotEmpty() && codes.all(it.boards::containsKey) } }
+            ensureActive()
+            if (stations != null) publishedNationalRailStations = stations
+            delay(if (stations == null) 300_000L else 3_600_000L)
+        }
+    }
     var night by remember { mutableStateOf(overnightServiceActive()) }
     var drawing by remember { mutableStateOf<RailMapDrawing?>(null) }
     var drawingStatus by remember { mutableStateOf<RailMapDrawingStatus?>(null) }
@@ -1307,7 +1330,33 @@ private fun RailMapStationSheet(
                     if (group == null) {
                         if (nationalRailBoards.isNotEmpty()) {
                             NationalRailStationDepartures(nationalRailBoards, appActive && pager.currentPage == page) { board ->
-                                NationalRailStationLinks(instance, board, Modifier.padding(8.dp))
+                                val publishedInfo = board.stationInfo ?: RailStationInfo()
+                                val zones = publishedInfo.fareZones.ifEmpty {
+                                    station.ids.flatMap { id ->
+                                        publishedStationInfo[id]?.fareZones.orEmpty()
+                                            .ifEmpty { bundledStationInfo[id]?.fareZones.orEmpty() }
+                                    }.distinct()
+                                }
+                                Column(Modifier.fillMaxWidth()) {
+                                    RailStationDetails(
+                                        details = listOf(publishedInfo.copy(fareZones = zones)),
+                                        stepFreeCategory = board.stepFreeCategory
+                                    )
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(top = 24.dp, start = 8.dp, end = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        NationalRailStationLinks(instance, board)
+                                        (board.location ?: stop?.location)?.let { location ->
+                                            RailMapOptionButton(
+                                                onClick = instance.handleOpenMaps(location, board.name, false, haptics),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                icon = PlatformIcons.Outlined.Map,
+                                                title = "Open on Maps"
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                         return@HorizontalPager
@@ -1450,15 +1499,27 @@ private fun NationalRailStationLinks(instance: AppActiveContext, board: National
 }
 
 @Composable
-private fun RailStationDetails(details: List<RailStationInfo>, line: String) {
+private fun RailStationDetails(
+    details: List<RailStationInfo>,
+    line: String? = null,
+    stepFreeCategory: String? = null
+) {
     val zones = details.flatMap { it.fareZones }.distinct()
     val toilets = details.flatMap { it.toilets.orEmpty() }.distinct()
     val facilities = details.flatMap { it.facilities }.distinct().sorted().filterNot {
         toilets.isNotEmpty() && it in setOf("Toilets", "Accessible Toilets", "Baby Changing")
     }
-    val platforms = details.flatMap { it.platforms[line].orEmpty() }.distinct()
+    val platforms = if (line == null) emptyList() else details.flatMap { it.platforms[line].orEmpty() }.distinct()
+    val stationAccess = when (stepFreeCategory) {
+        "A" -> "Step-free access to all platforms"
+        "B1" -> "Step-free access to all platforms, which may involve ramps or using the street"
+        "B", "B2", "B3" -> "Step-free access varies by platform"
+        "C" -> "No step-free access to platforms"
+        else -> null
+    }
     var showPlatforms by rememberSaveable(line) { mutableStateOf(false) }
 
+    if (zones.isEmpty() && facilities.isEmpty() && toilets.isEmpty() && platforms.isEmpty() && stationAccess == null) return
     Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (zones.isNotEmpty()) {
             StationSheetHeading(if (zones.size == 1) "Fare Zone" else "Fare Zones")
@@ -1489,12 +1550,12 @@ private fun RailStationDetails(details: List<RailStationInfo>, line: String) {
                                 "Wi-Fi" -> Icons.Outlined.Wifi
                                 "Cash Machines" -> Icons.Outlined.Atm
                                 "Payphones" -> Icons.Outlined.Phone
-                                "Toilets" -> Icons.Outlined.Wc
+                                "Toilets", "Changing Places Toilet" -> Icons.Outlined.Wc
                                 "Baby Changing" -> Icons.Outlined.BabyChangingStation
                                 "Car Park" -> Icons.Outlined.LocalParking
                                 "Taxi Rank" -> Icons.Outlined.LocalTaxi
                                 "Left Luggage" -> Icons.Outlined.Luggage
-                                "Waiting Room" -> Icons.Outlined.EventSeat
+                                "Waiting Room", "Sheltered Waiting Area" -> Icons.Outlined.EventSeat
                                 else -> Icons.Outlined.Info
                             }
                             PlatformIcon(icon, null, Modifier.size(24.dp))
@@ -1534,7 +1595,24 @@ private fun RailStationDetails(details: List<RailStationInfo>, line: String) {
                 }
             }
         }
-        if (platforms.isNotEmpty()) {
+        if (stationAccess != null) {
+            StationSheetHeading("Step-free Access")
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 25.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (stepFreeCategory == "A" || stepFreeCategory == "B1") {
+                    StepFreeStationIcon(toTrain = false)
+                } else {
+                    PlatformIcon(PlatformIcons.AutoMirrored.Outlined.Accessible, null, Modifier.size(24.dp))
+                }
+                Column {
+                    PlatformText(text = stationAccess, fontSize = 16.sp)
+                    PlatformText(text = "National Rail category $stepFreeCategory", fontSize = 14.sp)
+                }
+            }
+        } else if (platforms.isNotEmpty()) {
             StationSheetHeading("Step-free Access")
             val isKnown = platforms.any { it.fromStreet != null || it.toStreet != null }
             val hasAccess = platforms.any { it.fromStreet == true || it.toStreet == true }
@@ -1560,9 +1638,15 @@ private fun RailStationDetails(details: List<RailStationInfo>, line: String) {
                 TextButton(onClick = { showPlatforms = !showPlatforms }) {
                     Text(if (showPlatforms) "Hide platform details" else "Show platform details")
                 }
-                if (showPlatforms) {
-                    for (platform in platforms) {
-                        RailPlatformDetails(platform)
+                AnimatedVisibility(
+                    visible = showPlatforms,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+                ) {
+                    Column {
+                        for (platform in platforms) {
+                            RailPlatformDetails(platform)
+                        }
                     }
                 }
             }
@@ -1672,9 +1756,15 @@ private fun RailMapDepartures(
         instance.startActivity(intent)
     }) {
         RailMapDepartureHeading(heading)
-        Box(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(5.dp), contentAlignment = Alignment.TopStart) {
+        AnimatedContent(
+            targetState = eta,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(5.dp),
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            contentKey = { it != null },
+            label = "Station arrivals"
+        ) { arrivals ->
             ETADisplay(
-                Modifier, eta, Shared.etaDisplayMode, true, 16.sp, 1..4, false, instance,
+                Modifier, arrivals, Shared.etaDisplayMode, true, 16.sp, 1..4, false, instance,
                 remarkOnNextLine = entry.co == Operator.ELIZABETH
             )
         }
@@ -1683,8 +1773,8 @@ private fun RailMapDepartures(
 
 
 @Composable
-internal fun RailMapDepartureHeading(title: String) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp)) {
+internal fun RailMapDepartureHeading(title: String, modifier: Modifier = Modifier) {
+    ElevatedCard(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp)) {
         PlatformText(
             text = title,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),

@@ -151,7 +151,6 @@ import com.loohp.londontransporteta.common.objects.anyEquals
 import com.loohp.londontransporteta.common.objects.asLocalizedText
 import com.loohp.londontransporteta.common.objects.routeDestinationPrefix
 import com.loohp.londontransporteta.common.objects.component3
-import com.loohp.londontransporteta.common.objects.flatFare
 import com.loohp.londontransporteta.common.objects.findSame
 import com.loohp.londontransporteta.common.objects.getShareLink
 import com.loohp.londontransporteta.common.objects.getDisplayName
@@ -1559,7 +1558,9 @@ fun StopEntryExpansionEta(
                 verticalArrangement = Arrangement.Center,
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                val flatFare = co.flatFare
+                val flatFare = if (co == Operator.BUSES) {
+                    Registry.getInstanceNoUpdateCheck(instance).getOptDataContainer()?.busFlatFare
+                } else null
                 if (flatFare != null) {
                     PlatformText(
                         fontSize = 14.sp,

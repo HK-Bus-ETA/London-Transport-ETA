@@ -1763,9 +1763,9 @@ class Registry {
                     if (platformGroup == null) return true
                     val actual = arrival.elizabethPlatformGroup()
                     // TfL publishes the same predictions against both stop IDs at these stations.
-                    // Keep an unconfirmed train on the combined board only, via the through stop.
+                    // Show unconfirmed trains at either stop, and only once on the combined board.
                     return actual == platformGroup ||
-                        (actual == null && combinedElizabethBoard && platformGroup == ElizabethPlatformGroup.THROUGH)
+                        (actual == null && (!combinedElizabethBoard || platformGroup == ElizabethPlatformGroup.THROUGH))
                 }
                 val arrivals = LondonBusData.getArrivals(
                     route.routeNumber, station, direction, destinations, destinationsInOtherDirections
@@ -1808,7 +1808,7 @@ class Registry {
                 formatLondonTrainArrival(
                     prediction, route, co, now, downstreamByStop[prediction.stopId].orEmpty(),
                     branchStops, skippedStops[prediction].orEmpty(),
-                    platformUnconfirmed = combinedElizabethBoard &&
+                    platformUnconfirmed = co == Operator.ELIZABETH &&
                         elizabethStationPlatformGroup(prediction.stopId) != null && prediction.elizabethPlatformGroup() == null
                 )
             } else {
@@ -2038,10 +2038,7 @@ class Registry {
             }
         }
         val shortText = if (rounded <= 1) ETAShortText("Arr.", "") else ETAShortText(rounded.toString(), unit)
-        val remark = buildList {
-            if (platformUnconfirmed) add("Platform unconfirmed")
-            if (skippedStops.isNotEmpty()) add("Not stopping at ${skippedStops.joinToString(", ")}")
-        }.joinToString(" · ")
+        val remark = if (skippedStops.isEmpty()) "" else "Not stopping at ${skippedStops.joinToString(", ")}"
         return ETALineEntry.etaEntry(
             ETALineEntryText.rail(platform, destination, time, remark.asFormattedText()),
             shortText, platforms.mapNotNull(String::toIntOrNull), route.routeNumber, minutes, rounded,

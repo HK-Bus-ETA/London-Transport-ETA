@@ -33,5 +33,6 @@ data class DataContainer(
     @ReduceDataOmitted val splashEntries: List<SplashEntry>? = null,
     val updatedTime: Long = currentTimeMillis(),
     val catalogueVersion: String? = null,
-    val railStationInfo: Map<String, RailStationInfo> = emptyMap()
+    val railStationInfo: Map<String, RailStationInfo> = emptyMap(),
+    val busFlatFare: String? = null
 )

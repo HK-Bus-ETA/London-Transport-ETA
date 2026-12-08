@@ -20,6 +20,7 @@
 
 package com.loohp.londontransporteta.app
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loohp.londontransporteta.appcontext.ComposePlatform
 import com.loohp.londontransporteta.appcontext.composePlatform
+import com.loohp.londontransporteta.common.objects.Coordinates
+import com.loohp.londontransporteta.common.objects.RailStationInfo
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures.CallingPointGroup
 import com.loohp.londontransporteta.common.shared.NationalRailDepartures.Departure
@@ -87,7 +90,11 @@ internal data class NationalRailMapStation(
     val towardsLondon: Boolean,
     val directions: Map<String, String>,
     val directionLabels: List<String> = emptyList(),
-    val layoutUrl: String? = null
+    val fallbackDirections: Map<String, String> = emptyMap(),
+    val layoutUrl: String? = null,
+    val location: Coordinates? = null,
+    val stationInfo: RailStationInfo? = null,
+    val stepFreeCategory: String? = null
 )
 
 private val centralLondonCallingCodes = setOf(
@@ -109,6 +116,8 @@ private fun Departure.direction(station: NationalRailMapStation): String {
     }
     val named = codes.firstNotNullOfOrNull(station.directions::get)
     if (named != null) return named
+    val inferred = codes.mapNotNull(station.fallbackDirections::get).distinct().singleOrNull()
+    if (inferred != null) return inferred
     return when {
         codes.isEmpty() -> OTHER_DIRECTION
         station.towardsLondon && codes.any(centralLondonCallingCodes::contains) -> CENTRAL_DIRECTION
@@ -149,7 +158,7 @@ private fun Departure.upcomingCallNames(): String =
 internal fun NationalRailStationDepartures(
     stations: List<NationalRailMapStation>,
     active: Boolean,
-    stationLinks: @Composable (NationalRailMapStation) -> Unit
+    stationDetails: @Composable (NationalRailMapStation) -> Unit
 ) {
     var crs by rememberSaveable(stations) { mutableStateOf(stations.first().crs) }
     val station = stations.firstOrNull { it.crs == crs } ?: stations.first()
@@ -205,9 +214,14 @@ internal fun NationalRailStationDepartures(
                 }
             }
         }
+        if (directions.isEmpty() || board?.servicesAvailable == false) {
+            item(key = "${station.crs}:all-destinations") {
+                RailMapDepartureHeading("All destinations", Modifier.animateItem())
+            }
+        }
         if (unavailable) {
-            item {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            item(key = "${station.crs}:status") {
+                Column(Modifier.animateItem().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     PlatformText(if (board == null) "Unable to load National Rail departures" else "Showing last available departures")
                     TextButton(onClick = { attempt++ }) { PlatformText("Retry") }
                 }
@@ -215,30 +229,46 @@ internal fun NationalRailStationDepartures(
         }
         when {
             board == null -> if (!unavailable) {
-                item { PlatformText("Loading departures…", Modifier.padding(16.dp)) }
+                item(key = "${station.crs}:loading") {
+                    PlatformText("Loading departures…", Modifier.animateItem().padding(16.dp))
+                }
             }
-            board?.servicesAvailable == false -> item {
-                PlatformText("This station’s departure board is unavailable", Modifier.padding(16.dp))
+            board?.servicesAvailable == false -> item(key = "${station.crs}:unavailable") {
+                PlatformText("This station’s departure board is unavailable", Modifier.animateItem().padding(16.dp))
             }
-            board != null && directions.isEmpty() -> item {
-                NoNationalRailDepartures()
+            board != null && directions.isEmpty() -> item(key = "${station.crs}:empty") {
+                NoNationalRailDepartures(Modifier.animateItem())
             }
             else -> {
                 for (heading in visibleDirections) {
                     val trains = directions[heading].orEmpty()
                     val limit = if (visibleDirections.size == 1) 14 else 7
-                    item { RailMapDepartureHeading(heading) }
+                    val directionKey = "${station.crs}:direction:$heading"
+                    item(key = "$directionKey:heading") {
+                        RailMapDepartureHeading(heading, Modifier.animateItem())
+                    }
                     if (trains.isEmpty()) {
-                        item { NoNationalRailDepartures() }
+                        item(key = "$directionKey:empty") { NoNationalRailDepartures(Modifier.animateItem()) }
                     } else {
-                        items(trains.take(limit).mapIndexed { index, train -> index to train }) { (index, train) ->
-                            NationalRailDepartureRow(train, index < 3) { selectedTrain = train }
+                        val occurrences = mutableMapOf<String, Int>()
+                        trains.take(limit).forEachIndexed { index, train ->
+                            val service = train.serviceId?.takeIf(String::isNotBlank)
+                                ?: "${train.scheduledDeparture}:${train.operatorCode}:${train.displayDestination()}"
+                            val number = occurrences.getOrElse(service) { 0 }
+                            occurrences[service] = number + 1
+                            item(key = "$directionKey:service:$service:$number") {
+                                Column(Modifier.animateItem().animateContentSize()) {
+                                    NationalRailDepartureRow(train, index < 3) { selectedTrain = train }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        item { stationLinks(station) }
+        item(key = "${station.crs}:details") {
+            Box(Modifier.animateItem()) { stationDetails(station) }
+        }
     }
     selectedTrain?.let { train ->
         val updated = train.serviceId?.let { id -> services.firstOrNull { it.serviceId == id } }
@@ -247,8 +277,8 @@ internal fun NationalRailStationDepartures(
 }
 
 @Composable
-private fun NoNationalRailDepartures() {
-    PlatformText(Registry.NO_LIVE_ARRIVALS, Modifier.padding(horizontal = 12.dp, vertical = 7.dp), maxLines = 1)
+private fun NoNationalRailDepartures(modifier: Modifier) {
+    PlatformText(Registry.NO_LIVE_ARRIVALS, modifier.padding(horizontal = 12.dp, vertical = 7.dp), maxLines = 1)
 }
 
 @Composable
