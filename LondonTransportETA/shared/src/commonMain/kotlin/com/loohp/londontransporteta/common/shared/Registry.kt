@@ -1769,13 +1769,17 @@ class Registry {
                 }
                 val arrivals = LondonBusData.getArrivals(
                     route.routeNumber, station, direction, destinations, destinationsInOtherDirections
-                ).filter(::matchesPlatform)
-                val mode = co.modeLabel
-                if (arrivals.isEmpty() && (mode == "LO" || mode == "EL")) {
-                    LondonBusData.getRailDepartures(route.routeNumber, station, destinations).filter(::matchesPlatform)
-                } else {
-                    arrivals
+                )
+                if (platformGroup != null) {
+                    val departures = withTimeoutOrNull(2_000L) {
+                        LondonBusData.getRailDepartures(route.routeNumber, station, destinations)
+                    }.orEmpty()
+                    return@flatMap LondonBusData.mergeRailDepartureSources(arrivals, departures).filter(::matchesPlatform)
                 }
+                val matchingArrivals = arrivals.filter(::matchesPlatform)
+                val mode = co.modeLabel
+                if (matchingArrivals.isNotEmpty() || mode != "LO" && mode != "EL") return@flatMap matchingArrivals
+                LondonBusData.getRailDepartures(route.routeNumber, station, destinations).filter(::matchesPlatform)
             })
         } else if (co === Operator.BUSES) {
             val passes = londonBusStopPasses(route)[stopId].orEmpty()

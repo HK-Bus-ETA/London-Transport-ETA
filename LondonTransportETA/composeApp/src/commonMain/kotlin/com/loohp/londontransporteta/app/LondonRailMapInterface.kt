@@ -1504,7 +1504,9 @@ private fun RailStationDetails(
     line: String? = null,
     stepFreeCategory: String? = null
 ) {
-    val zones = details.flatMap { it.fareZones }.distinct()
+    val zones = details.flatMap { it.fareZones }.map { it.trim() }.filter {
+        it.isNotEmpty() && !it.equals("NA", ignoreCase = true) && !it.equals("N/A", ignoreCase = true)
+    }.distinct()
     val toilets = details.flatMap { it.toilets.orEmpty() }.distinct()
     val facilities = details.flatMap { it.facilities }.distinct().sorted().filterNot {
         toilets.isNotEmpty() && it in setOf("Toilets", "Accessible Toilets", "Baby Changing")

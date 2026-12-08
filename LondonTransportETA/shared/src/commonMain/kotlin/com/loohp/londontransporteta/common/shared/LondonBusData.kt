@@ -38,6 +38,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlin.math.abs
 
 internal object LondonBusData {
 
@@ -280,6 +281,26 @@ internal object LondonBusData {
                 }
             }
         }.sortedBy { it.expectedArrival }
+    }
+
+    fun mergeRailDepartureSources(arrivals: List<Arrival>, departures: List<Arrival>): List<Arrival> {
+        if (departures.isEmpty()) return arrivals
+        // TfL's station board supplies the boarding time, including trains missing from line arrivals.
+        val confirmedArrivals = arrivals.filter { it.platformLabels.isNotEmpty() }.toMutableList()
+        val boardingTimes = departures.map { departure ->
+            val arrivalTime = departure.estimatedStationArrival ?: departure.expectedArrival
+            val platform = departure.platformLabels
+            val match = confirmedArrivals.indices.filter { index ->
+                val arrival = confirmedArrivals[index]
+                arrival.destinationId == departure.destinationId &&
+                    abs(arrival.expectedArrival - arrivalTime) <= 60 &&
+                    (platform.isEmpty() || arrival.platformLabels.any(platform::contains))
+            }.minByOrNull { abs(confirmedArrivals[it].expectedArrival - arrivalTime) }
+                ?: return@map departure
+            val arrival = confirmedArrivals.removeAt(match)
+            departure.copy(platformName = departure.platformName.takeIf { platform.isNotEmpty() } ?: arrival.platformName, via = arrival.via)
+        }
+        return boardingTimes + confirmedArrivals
     }
 
     private data class RailArrivalKey(
