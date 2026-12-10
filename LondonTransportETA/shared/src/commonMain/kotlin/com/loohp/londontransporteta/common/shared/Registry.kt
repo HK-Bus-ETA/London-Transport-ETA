@@ -1737,6 +1737,8 @@ class Registry {
         }
         val predictions = if (co.isTrain) {
             var isBranchTerminus = false
+            val originStops = mutableSetOf<String>()
+            val throughStops = mutableSetOf<String>()
             for (branch in branches) {
                 val stops = branch.stops[co].orEmpty()
                 val index = (stopIndex - 1).takeIf { stops.getOrNull(it) == stopId }
@@ -1745,7 +1747,9 @@ class Registry {
                 if (index == stops.lastIndex) {
                     isBranchTerminus = true
                 } else {
-                    downstreamByStop.getOrPut(stops[index]) { mutableSetOf() }.add(stops.drop(index + 1))
+                    val station = stops[index]
+                    if (index == 0) originStops.add(station) else throughStops.add(station)
+                    downstreamByStop.getOrPut(station) { mutableSetOf() }.add(stops.drop(index + 1))
                 }
             }
             if (isBranchTerminus && downstreamByStop.isEmpty()) {
@@ -1767,8 +1771,11 @@ class Registry {
                     return actual == platformGroup ||
                         (actual == null && (!combinedElizabethBoard || platformGroup == ElizabethPlatformGroup.THROUGH))
                 }
+                val showTerminusArrivals = co.modeLabel == "LU" && station in originStops &&
+                    station !in throughStops && destinationsInOtherDirections.isEmpty()
                 val arrivals = LondonBusData.getArrivals(
-                    route.routeNumber, station, direction, destinations, destinationsInOtherDirections
+                    route.routeNumber, station, direction, destinations, destinationsInOtherDirections,
+                    showTerminusArrivals = showTerminusArrivals
                 )
                 if (platformGroup != null) {
                     val departures = withTimeoutOrNull(2_000L) {
@@ -1778,9 +1785,13 @@ class Registry {
                 }
                 val matchingArrivals = arrivals.filter(::matchesPlatform)
                 val mode = co.modeLabel
-                if (matchingArrivals.isNotEmpty() || mode != "LO" && mode != "EL") return@flatMap matchingArrivals
-                LondonBusData.getRailDepartures(route.routeNumber, station, destinations).filter(::matchesPlatform)
-            })
+                val now = currentEpochSeconds
+                if (mode != "LO" && mode != "EL" || matchingArrivals.any { it.expectedArrival >= now }) {
+                    return@flatMap matchingArrivals
+                }
+                val departures = LondonBusData.getRailDepartures(route.routeNumber, station, destinations)
+                LondonBusData.mergeRailDepartureSources(matchingArrivals, departures)
+            }, DATA?.railSameTrackPlatforms.orEmpty())
         } else if (co === Operator.BUSES) {
             val passes = londonBusStopPasses(route)[stopId].orEmpty()
             LondonBusData.getBusArrivals(route.routeNumber, stopId, direction, stopIndex, passes)
@@ -1950,11 +1961,12 @@ class Registry {
     ): ETALineEntry {
         val minutes = (expectedArrival - now).coerceAtLeast(0) / 60.0
         val rounded = minutes.roundToInt().toLong()
-        val minuteText = if (rounded == 0L && !scheduled) "-" else rounded.toString()
-        val unit = minuteUnit(rounded)
+        val isDue = rounded == 0L && !scheduled
+        val minuteText = if (isDue) "Due" else rounded.toString()
+        val unit = if (isDue) "" else minuteUnit(rounded)
         val time = buildFormattedString {
             append(minuteText, BoldStyle)
-            append(" $unit", SmallSize)
+            if (unit.isNotEmpty()) append(" $unit", SmallSize)
         }
         val label = if (scheduled) "Scheduled" else remark
         val formattedRemark = if (label.isEmpty()) "".asFormattedText() else " ($label)".asFormattedText(SmallSize)
@@ -1999,18 +2011,28 @@ class Registry {
         skippedStops: List<String>,
         platformUnconfirmed: Boolean
     ): ETALineEntry {
-        val minutes = (prediction.expectedArrival - now).coerceAtLeast(0) / 60.0
+        val secondsRemaining = (prediction.expectedArrival - now).coerceAtLeast(0)
+        val minutes = secondsRemaining / 60.0
         val rounded = minutes.roundToInt().toLong()
         val unit = minuteUnit(rounded)
+        val status = when {
+            prediction.hasArrived(now) -> "Arrived" to "Arr."
+            secondsRemaining <= 60L -> "Approaching" to "Appr."
+            else -> null
+        }
         val platforms = if (platformUnconfirmed) emptyList() else prediction.platformLabels
         val color = co.getColor(route.routeNumber, 0xFF333333)
         val lineColor = Colored(color, if (color == 0xFF000000) 0xFFFFFFFF else color)
         val platform = buildFormattedString {
             if (platforms.isNotEmpty()) {
-                append(platforms.joinToString(" ") { label ->
-                    label.toIntOrNull()?.getCircledNumber()
-                        ?: label.singleOrNull()?.takeIf { it in 'A'..'Z' }?.let { ('Ⓐ' + (it - 'A')).toString() }
-                        ?: label
+                val sharedTracks = DATA?.railSameTrackPlatforms?.get(prediction.stopId).orEmpty()
+                val groups = LondonBusData.railPlatformGroups(platforms, sharedTracks)
+                append(groups.joinToString(" / ") { group ->
+                    group.joinToString(" ") { label ->
+                        label.toIntOrNull()?.getCircledNumber()
+                            ?: label.singleOrNull()?.takeIf { it in 'A'..'Z' }?.let { ('Ⓐ' + (it - 'A')).toString() }
+                            ?: label
+                    }
                 }, lineColor)
                 append(" ")
             }
@@ -2031,7 +2053,7 @@ class Registry {
             append(EMSP)
         }
         val time = when {
-            rounded <= 1L -> "Arriving".asFormattedText(BoldStyle)
+            status != null -> status.first.asFormattedText(BoldStyle)
             rounded > 59L -> {
                 val local = Instant.fromEpochSeconds(prediction.expectedArrival).toLocalDateTime(TimeZone.of("Europe/London"))
                 "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}".asFormattedText(BoldStyle)
@@ -2041,7 +2063,7 @@ class Registry {
                 append(" $unit", SmallSize)
             }
         }
-        val shortText = if (rounded <= 1) ETAShortText("Arr.", "") else ETAShortText(rounded.toString(), unit)
+        val shortText = if (status == null) ETAShortText(rounded.toString(), unit) else ETAShortText(status.second, "")
         val remark = if (skippedStops.isEmpty()) "" else "Not stopping at ${skippedStops.joinToString(", ")}"
         return ETALineEntry.etaEntry(
             ETALineEntryText.rail(platform, destination, time, remark.asFormattedText()),

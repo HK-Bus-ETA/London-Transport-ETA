@@ -46,7 +46,8 @@ internal data class LondonCatalogue(
     val railStationInfo: Map<String, RailStationInfo> = emptyMap(),
     val holidays: List<LocalDate> = emptyList(),
     val splashEntries: List<SplashEntry>? = null,
-    val busFlatFare: String? = null
+    val busFlatFare: String? = null,
+    val railSameTrackPlatforms: Map<String, List<Set<String>>> = emptyMap()
 ) {
 
     fun toDataContainer(): DataContainer {
@@ -82,7 +83,8 @@ internal data class LondonCatalogue(
             splashEntries = splashEntries,
             updatedTime = updatedTime ?: currentTimeMillis(),
             railStationInfo = railStationInfo,
-            busFlatFare = busFlatFare
+            busFlatFare = busFlatFare,
+            railSameTrackPlatforms = railSameTrackPlatforms
         )
     }
 
@@ -134,7 +136,8 @@ internal data class LondonCatalogue(
                 railStationInfo = data.railStationInfo,
                 holidays = data.dataSheet.holidays,
                 splashEntries = data.splashEntries,
-                busFlatFare = data.busFlatFare
+                busFlatFare = data.busFlatFare,
+                railSameTrackPlatforms = data.railSameTrackPlatforms
             )
         }
 

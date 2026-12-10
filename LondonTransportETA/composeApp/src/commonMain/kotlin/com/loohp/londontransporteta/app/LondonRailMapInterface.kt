@@ -29,7 +29,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -201,6 +203,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -563,6 +566,12 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var bottomClearance by remember { mutableStateOf(0F) }
     var zoom by rememberSaveable { mutableStateOf(0F) }
+    val zoomScope = rememberCoroutineScope()
+    var zoomAnimation by remember { mutableStateOf<Job?>(null) }
+    var zoomTarget by remember { mutableStateOf(0F) }
+    LaunchedEffect(isOnPage) {
+        if (!isOnPage) zoomAnimation?.cancel()
+    }
     var pan by rememberSaveable(stateSaver = mapPanSaver) { mutableStateOf(Offset.Zero) }
     var station by remember { mutableStateOf<RailMapStation?>(null) }
     var startingStationId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -785,11 +794,30 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         return nearestMarker?.second?.takeIf { markerDistance <= radius }
     }
 
-    fun zoomAt(tap: Offset, next: Float, movement: Offset = Offset.Zero) {
-        if (zoom == 0F) return
+    fun zoomAt(
+        tap: Offset,
+        next: Float,
+        movement: Offset = Offset.Zero,
+        fromZoom: Float = zoom,
+        fromPan: Offset = pan
+    ) {
+        if (fromZoom == 0F) return
         val anchor = tap - centre(viewport)
-        pan = constrainPan(anchor + (pan - anchor) * (next / zoom) + movement, viewport, next, bottomClearance)
+        pan = constrainPan(anchor + (fromPan - anchor) * (next / fromZoom) + movement, viewport, next, bottomClearance)
         zoom = next
+    }
+
+    fun animateZoomAt(tap: Offset, next: Float) {
+        if (zoom == 0F || (zoomAnimation?.isActive == true && zoomTarget == next)) return
+        zoomAnimation?.cancel()
+        zoomTarget = next
+        val fromZoom = zoom
+        val fromPan = pan
+        zoomAnimation = zoomScope.launch {
+            animate(fromZoom, next, animationSpec = tween(220, easing = LinearOutSlowInEasing)) { value, _ ->
+                zoomAt(tap, value, fromZoom = fromZoom, fromPan = fromPan)
+            }
+        }
     }
 
     val nightEdges = remember(index) { index?.edges.orEmpty().filter { it.night } }
@@ -841,6 +869,7 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         Box(
             Modifier.weight(1F).fillMaxWidth().background(Color.White).clipToBounds()
                 .onSizeChanged { size ->
+                    zoomAnimation?.cancel()
                     viewport = size
                     if (size.width > 0 && size.height > 0) {
                         if (zoom == 0F) {
@@ -863,7 +892,8 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
                                 PointerEventType.Scroll -> {
                                     if (pointer.scrollDelta.y == 0F) continue
                                     val factor = if (pointer.scrollDelta.y < 0) 1.2F else 1F / 1.2F
-                                    zoomAt(pointer.position, (zoom * factor).coerceIn(1F, 15F))
+                                    val baseZoom = if (zoomAnimation?.isActive == true) zoomTarget else zoom
+                                    animateZoomAt(pointer.position, (baseZoom * factor).coerceIn(1F, 15F))
                                     pointer.consume()
                                 }
                             }
@@ -872,13 +902,14 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { location, movement, factor, _ ->
+                        zoomAnimation?.cancel()
                         zoomAt(location, (zoom * factor).coerceIn(1F, 15F), movement)
                     }
                 }
                 .pointerInput(index) {
                     detectTapGestures(
                         onDoubleTap = { tap ->
-                            zoomAt(tap, if (zoom >= 12F) 1F else (zoom * 2F).coerceAtMost(15F))
+                            animateZoomAt(tap, if (zoom >= 12F) 1F else (zoom * 2F).coerceAtMost(15F))
                         },
                         onTap = { tap ->
                             stationAt(tap)?.let { selected ->

@@ -22,6 +22,8 @@ package com.loohp.londontransporteta.common.shared
 import co.touchlab.stately.collections.ConcurrentMutableMap
 import com.loohp.londontransporteta.common.objects.DataContainer
 import com.loohp.londontransporteta.common.objects.londonRailViaSuffix
+import com.loohp.londontransporteta.common.objects.normalizeLondonRouteSearch
+import com.loohp.londontransporteta.common.objects.withoutLondonRailStationSuffix
 import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
 import com.loohp.londontransporteta.common.utils.currentEpochSeconds
 import com.loohp.londontransporteta.common.utils.decodeFromStringReadChannel
@@ -44,6 +46,7 @@ internal object LondonBusData {
 
     const val API = "https://api.tfl.gov.uk"
     private const val ARRIVALS_CACHE_SECONDS = 15L
+    private const val RAIL_PLATFORM_MATCH_WINDOW_SECONDS = 120L
     private val catalogueVersionPattern = Regex("[0-9a-f]{64}")
     private val arrivalsByLine = ConcurrentMutableMap<String, LineArrivals>()
     private val departuresByStation = ConcurrentMutableMap<Pair<String, String>, LineArrivals>()
@@ -89,14 +92,22 @@ internal object LondonBusData {
         stopId: String,
         direction: String,
         destinations: Set<String>? = null,
-        destinationsInOtherDirections: Set<String> = emptySet()
+        destinationsInOtherDirections: Set<String> = emptySet(),
+        showTerminusArrivals: Boolean = false
     ): List<Arrival> {
         val predictions = getLineArrivals(lineId)
         val now = currentEpochSeconds
-        return predictions.filter {
-            it.stopId == stopId && it.expectedArrival >= now &&
-                it.matchesDirection(direction, destinations, destinationsInOtherDirections)
-        }.sortedBy { it.expectedArrival }
+        return predictions.asSequence()
+            .filter { it.stopId == stopId && it.isCurrentLinePrediction(now, includeArrived = destinations != null) }
+            .mapNotNull { arrival ->
+                when {
+                    // TfL can predict when a train reaches the terminus before publishing its onward destination.
+                    showTerminusArrivals && arrival.destinationId == stopId ->
+                        arrival.copy(destination = "Check front of train", via = "")
+                    arrival.matchesDirection(direction, destinations, destinationsInOtherDirections) -> arrival
+                    else -> null
+                }
+            }.sortedBy { it.expectedArrival }.toList()
     }
 
     data class BusStopPass(val stopIndex: Int, val previousStops: List<String>, val nextStops: List<String>)
@@ -169,27 +180,42 @@ internal object LondonBusData {
                 val response = requireNotNull(getJSONResponse<JsonArray>("$API/Line/${key.encodeURLPathPart()}/Arrivals")) {
                     "TfL arrivals unavailable"
                 }
-                line.predictions = response.mapNotNull { item ->
-                    val prediction = item.jsonObject
-                    val expectedArrival = runCatching { prediction.optString("expectedArrival").parseInstant().epochSeconds }.getOrNull()
-                        ?: return@mapNotNull null
-                    Arrival(
-                        stopId = prediction.optString("naptanId"),
-                        direction = prediction.optString("direction"),
-                        destination = prediction.optString("destinationName"),
-                        destinationId = prediction.optString("destinationNaptanId"),
-                        via = londonRailViaSuffix.find(prediction.optString("towards").trim())
-                            ?.groupValues?.get(1)?.trim().orEmpty(),
-                        platformName = prediction.optString("platformName"),
-                        expectedArrival = expectedArrival,
-                        vehicleId = (prediction["vehicleId"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(),
-                        predictionId = (prediction["id"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-                    )
-                }
+                line.predictions = response.mapNotNull { parseLineArrival(it.jsonObject) }
                 line.fetchedAt = currentEpochSeconds
             }
             line.predictions
         }
+    }
+
+    private val atPlatformLocation = Regex("""At (?:(.+) )?Platform(?: .+)?""", RegexOption.IGNORE_CASE)
+
+    private fun parseLineArrival(prediction: JsonObject): Arrival? {
+        val expectedArrival = runCatching { prediction.optString("expectedArrival").parseInstant().epochSeconds }.getOrNull()
+            ?: return null
+        val timeToStation = prediction.optLong("timeToStation", default = -1L)
+        return Arrival(
+            stopId = prediction.optString("naptanId"),
+            direction = prediction.optString("direction"),
+            destination = prediction.optString("destinationName"),
+            destinationId = prediction.optString("destinationNaptanId"),
+            via = londonRailViaSuffix.find(prediction.optString("towards").trim())
+                ?.groupValues?.get(1)?.trim().orEmpty(),
+            platformName = prediction.optString("platformName"),
+            expectedArrival = expectedArrival,
+            vehicleId = (prediction["vehicleId"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(),
+            predictionId = (prediction["id"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(),
+            atPlatform = isAtStationPlatform(prediction, timeToStation)
+        )
+    }
+
+    private fun isAtStationPlatform(prediction: JsonObject, timeToStation: Long): Boolean {
+        val location = atPlatformLocation.matchEntire(prediction.optString("currentLocation").trim()) ?: return false
+        val locationStation = location.groupValues[1]
+        if (locationStation.isEmpty()) return true
+        // A named platform farther away in time can be a later visit to this station.
+        return timeToStation in 0L..60L &&
+            normalizeLondonRouteSearch(locationStation.withoutLondonRailStationSuffix()) ==
+            normalizeLondonRouteSearch(prediction.optString("stationName").withoutLondonRailStationSuffix())
     }
 
     private fun Arrival.matchesDirection(
@@ -243,11 +269,19 @@ internal object LondonBusData {
             }
             cache.predictions
         }
-        val now = currentEpochSeconds
-        return predictions.filter { it.expectedArrival >= now && it.destinationId in destinations }
+        return predictions.filter { it.destinationId in destinations }
     }
 
-    fun mergeRailArrivals(predictions: List<Arrival>): List<Arrival> {
+    fun railPlatformGroups(labels: List<String>, sharedTracks: List<Set<String>>): Collection<List<String>> {
+        return labels.groupBy { label ->
+            sharedTracks.firstOrNull { label in it } ?: setOf(label)
+        }.values
+    }
+
+    fun mergeRailArrivals(
+        predictions: List<Arrival>,
+        sharedTracksByStop: Map<String, List<Set<String>>> = emptyMap()
+    ): List<Arrival> {
         val byService = predictions.distinct().sortedBy { it.expectedArrival }.groupBy {
             RailArrivalKey(
                 it.stopId, it.direction, it.destinationId.ifBlank { it.destination }, it.vehicleId,
@@ -255,33 +289,63 @@ internal object LondonBusData {
             )
         }
         return byService.flatMap { (service, arrivals) ->
-            // Some rail feeds omit vehicle IDs and reuse prediction IDs across several trains.
-            // Pair only near-simultaneous records for different platforms within the same service.
+            // The same train can have different arrival estimates for its possible platforms.
+            // Blank and zero-filled vehicle IDs cannot identify a train reliably.
+            val hasVehicleId = service.vehicleId.isNotBlank() && service.vehicleId.any { it != '0' }
+            val maxPlatformTimeDifference = if (hasVehicleId) RAIL_PLATFORM_MATCH_WINDOW_SECONDS else 1L
             if (service.vehicleId.isEmpty() && (service.predictionId.isEmpty() || service.destination.isEmpty())) {
                 return@flatMap arrivals
             }
-            buildList<Arrival> {
+            val merged = buildList<Arrival> {
                 for (arrival in arrivals) {
                     val previous = lastOrNull()
                     val labels = arrival.platformLabels
-                    if (previous != null && arrival.expectedArrival - previous.expectedArrival <= 1 &&
+                    if (previous != null && arrival.expectedArrival - previous.expectedArrival <= maxPlatformTimeDifference &&
                         previous.platformLabels.isNotEmpty() && labels.isNotEmpty() &&
                         labels.none { it in previous.platformLabels }
                     ) {
-                        val platforms = (previous.platformLabels + labels).sortedWith(
-                            compareBy({ it.takeWhile(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }, { it })
-                        )
-                        this[lastIndex] = previous.copy(
-                            via = previous.via.ifBlank { arrival.via },
-                            mergedPlatformLabels = platforms
-                        )
+                        this[lastIndex] = previous.withRailPlatformsFrom(arrival)
                     } else {
                         add(arrival)
                     }
                 }
             }
+            val sharedTracks = sharedTracksByStop[service.stopId].orEmpty()
+            if (hasVehicleId || sharedTracks.isEmpty()) merged else mergeSameTrackArrivals(merged, sharedTracks)
         }.sortedBy { it.expectedArrival }
     }
+
+    private fun mergeSameTrackArrivals(arrivals: List<Arrival>, sharedTracks: List<Set<String>>): List<Arrival> {
+        val labels = arrivals.map { it.platformLabels.singleOrNull() }
+        val matches = arrivals.mapIndexed { index, arrival ->
+            val label = labels[index] ?: return@mapIndexed null
+            val track = sharedTracks.firstOrNull { label in it } ?: return@mapIndexed null
+            arrivals.indices.singleOrNull { otherIndex ->
+                val otherLabel = labels[otherIndex]
+                otherLabel != null && otherLabel != label && otherLabel in track &&
+                    arrivals[otherIndex].via == arrival.via &&
+                    abs(arrivals[otherIndex].expectedArrival - arrival.expectedArrival) <= RAIL_PLATFORM_MATCH_WINDOW_SECONDS
+            }
+        }
+        // TfL can reuse a prediction ID for several trains. Pair only mutually unique matches.
+        return arrivals.mapIndexedNotNull { index, arrival ->
+            val otherIndex = matches[index]
+            when {
+                otherIndex == null || matches[otherIndex] != index -> arrival
+                otherIndex > index -> arrival.withRailPlatformsFrom(arrivals[otherIndex])
+                else -> null
+            }
+        }
+    }
+
+    private fun Arrival.withRailPlatformsFrom(other: Arrival): Arrival = copy(
+        via = via.ifBlank { other.via },
+        matchedLineArrival = listOfNotNull(matchedLineArrival, other.matchedLineArrival).minOrNull(),
+        atPlatform = atPlatform || other.atPlatform,
+        mergedPlatformLabels = (platformLabels + other.platformLabels).sortedWith(
+            compareBy({ it.takeWhile(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }, { it })
+        )
+    )
 
     fun mergeRailDepartureSources(arrivals: List<Arrival>, departures: List<Arrival>): List<Arrival> {
         if (departures.isEmpty()) return arrivals
@@ -298,7 +362,12 @@ internal object LondonBusData {
             }.minByOrNull { abs(confirmedArrivals[it].expectedArrival - arrivalTime) }
                 ?: return@map departure
             val arrival = confirmedArrivals.removeAt(match)
-            departure.copy(platformName = departure.platformName.takeIf { platform.isNotEmpty() } ?: arrival.platformName, via = arrival.via)
+            departure.copy(
+                platformName = departure.platformName.takeIf { platform.isNotEmpty() } ?: arrival.platformName,
+                via = arrival.via,
+                matchedLineArrival = arrival.expectedArrival,
+                atPlatform = arrival.atPlatform
+            )
         }
         return boardingTimes + confirmedArrivals
     }
@@ -327,8 +396,16 @@ internal object LondonBusData {
         val predictionId: String,
         private val mergedPlatformLabels: List<String>? = null,
         val scheduledDeparture: Long? = null,
-        val estimatedStationArrival: Long? = null
+        val estimatedStationArrival: Long? = null,
+        val matchedLineArrival: Long? = null,
+        val atPlatform: Boolean = false
     ) {
+        // Retain returned rail predictions after their ETA so the board can show them as arrived.
+        fun isCurrentLinePrediction(now: Long, includeArrived: Boolean): Boolean =
+            includeArrived || expectedArrival >= now
+
+        fun hasArrived(now: Long): Boolean = atPlatform || minOf(expectedArrival, matchedLineArrival ?: expectedArrival) <= now
+
         val platformLabels: List<String>
             get() {
                 mergedPlatformLabels?.let { return it }

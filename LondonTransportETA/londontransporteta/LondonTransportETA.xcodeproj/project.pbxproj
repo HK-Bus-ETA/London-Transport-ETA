@@ -7,9 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		9A1B8B5C642A44B995B4EC6E /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
-		9A1B8B5C642A44B995B4EC6C /* metropolitan-line-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */; };
-		9A1B8B5C642A44B995B4EC6A /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
 		811143C32BD582C2004E9DDD /* MathUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811143C02BD582C2004E9DDD /* MathUtils.swift */; };
 		811143C52BD582C2004E9DDD /* ColorUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811143C12BD582C2004E9DDD /* ColorUtils.swift */; };
 		811F95D42B78DEF300FC30D6 /* Gzip in Frameworks */ = {isa = PBXBuildFile; productRef = 811F95D32B78DEF300FC30D6 /* Gzip */; };
@@ -97,6 +94,9 @@
 		81EC35BB2CD43952005D67E0 /* WidgetProcessUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81EC35BA2CD43952005D67E0 /* WidgetProcessUtils.swift */; };
 		81F9F1782BCF25D600BCA6E2 /* ArrayUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F9F1772BCF25D600BCA6E2 /* ArrayUtils.swift */; };
 		81F9F17A2BCF39B200BCA6E2 /* ViewUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F9F1792BCF39B200BCA6E2 /* ViewUtils.swift */; };
+		9A1B8B5C642A44B995B4EC6A /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
+		9A1B8B5C642A44B995B4EC6C /* metropolitan-line-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */; };
+		9A1B8B5C642A44B995B4EC6E /* metropolitan_line_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -192,11 +192,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "metropolitan-line-OFL.txt"; path = "../composeApp/src/commonMain/composeResources/files/metropolitan-line-OFL.txt"; sourceTree = SOURCE_ROOT; };
-		9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "metropolitan_line_regular.ttf"; path = "../composeApp/src/commonMain/composeResources/font/metropolitan_line_regular.ttf"; sourceTree = SOURCE_ROOT; };
 		811143C02BD582C2004E9DDD /* MathUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathUtils.swift; sourceTree = "<group>"; };
 		811143C12BD582C2004E9DDD /* ColorUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorUtils.swift; sourceTree = "<group>"; };
 		811F95D52B79187400FC30D6 /* GoogleService-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		812CA77130CA95640096001C /* route-47-start.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "route-47-start.gpx"; sourceTree = "<group>"; };
+		812CA77230CA95640096001C /* route-47-journey.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "route-47-journey.gpx"; sourceTree = "<group>"; };
+		812CA77330CA96450096001C /* route-47-bermondsey.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "route-47-bermondsey.gpx"; sourceTree = "<group>"; };
+		812CA77430CA97180096001C /* route-47-dockhead.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "route-47-dockhead.gpx"; sourceTree = "<group>"; };
 		814374752B6AAB8D007C823A /* ComposeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeView.swift; sourceTree = "<group>"; };
 		814687AB2B81141F00D105EC /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = ShareExtension.entitlements; path = shareextension/ShareExtension.entitlements; sourceTree = "<group>"; };
 		814687AC2B81141F00D105EC /* AlightReminderLiveActivityExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AlightReminderLiveActivityExtension.entitlements; sourceTree = "<group>"; };
@@ -223,7 +225,7 @@
 		8171F03E2B5BE983005B8F6A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8171F0412B5BE983005B8F6A /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		8171F04B2B5C403D005B8F6A /* LondonTransportETA.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LondonTransportETA.entitlements; sourceTree = "<group>"; };
-		8171F04C2B5C414E005B8F6A /* LondonTransportETAWatchApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "LondonTransportETAWatchApp.entitlements"; sourceTree = "<group>"; };
+		8171F04C2B5C414E005B8F6A /* LondonTransportETAWatchApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LondonTransportETAWatchApp.entitlements; sourceTree = "<group>"; };
 		8171F0722B5C81F4005B8F6A /* London Transport ETA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "London Transport ETA.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8171F0802B5D4F11005B8F6A /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8171F0822B5D4F11005B8F6A /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -276,6 +278,8 @@
 		81EC35BA2CD43952005D67E0 /* WidgetProcessUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetProcessUtils.swift; sourceTree = "<group>"; };
 		81F9F1772BCF25D600BCA6E2 /* ArrayUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrayUtils.swift; sourceTree = "<group>"; };
 		81F9F1792BCF39B200BCA6E2 /* ViewUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewUtils.swift; sourceTree = "<group>"; };
+		9A1B8B5C642A44B995B4EC6B /* metropolitan_line_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = metropolitan_line_regular.ttf; path = ../composeApp/src/commonMain/composeResources/font/metropolitan_line_regular.ttf; sourceTree = SOURCE_ROOT; };
+		9A1B8B5C642A44B995B4EC6D /* metropolitan-line-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "metropolitan-line-OFL.txt"; path = "../composeApp/src/commonMain/composeResources/files/metropolitan-line-OFL.txt"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -464,6 +468,10 @@
 		81D16AA72B33C21D003D9817 = {
 			isa = PBXGroup;
 			children = (
+				812CA77430CA97180096001C /* route-47-dockhead.gpx */,
+				812CA77330CA96450096001C /* route-47-bermondsey.gpx */,
+				812CA77230CA95640096001C /* route-47-journey.gpx */,
+				812CA77130CA95640096001C /* route-47-start.gpx */,
 				81D8F9F02E0B4DF0008157E2 /* RouteStopETALiveActivityExtension.entitlements */,
 				81AE55042CD50AEC00B6847E /* FavouriteRoutesWidgetWatchExtensionExtension.entitlements */,
 				81AE55032CD50ADB00B6847E /* TilesWidgetExtension.entitlements */,
@@ -820,7 +828,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 81D16AAB2B33C21D003D9817 /* Build configuration list for PBXProject "iOSApp" */;
+			buildConfigurationList = 81D16AAB2B33C21D003D9817 /* Build configuration list for PBXProject "LondonTransportETA" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -1581,11 +1589,10 @@
 		81D16AC22B33C21F003D9817 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				LONDON_CATALOGUE_BASE_URL = "https://data.londontransporteta.co.uk";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = "$(ARCHS_STANDARD)";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				BUILD_NUMBER = 17;
+				BUILD_NUMBER = 18;
 				BUILD_VERSION = 1.0.0;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -1637,6 +1644,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				LONDON_CATALOGUE_BASE_URL = "https://data.londontransporteta.co.uk";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1650,11 +1658,10 @@
 		81D16AC32B33C21F003D9817 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				LONDON_CATALOGUE_BASE_URL = "https://data.londontransporteta.co.uk";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = "$(ARCHS_STANDARD)";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				BUILD_NUMBER = 17;
+				BUILD_NUMBER = 18;
 				BUILD_VERSION = 1.0.0;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -1700,6 +1707,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				LONDON_CATALOGUE_BASE_URL = "https://data.londontransporteta.co.uk";
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -1981,7 +1989,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		81D16AAB2B33C21D003D9817 /* Build configuration list for PBXProject "iOSApp" */ = {
+		81D16AAB2B33C21D003D9817 /* Build configuration list for PBXProject "LondonTransportETA" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				81D16AC22B33C21F003D9817 /* Debug */,

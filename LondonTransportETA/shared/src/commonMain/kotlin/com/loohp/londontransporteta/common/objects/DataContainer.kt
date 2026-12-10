@@ -34,5 +34,6 @@ data class DataContainer(
     val updatedTime: Long = currentTimeMillis(),
     val catalogueVersion: String? = null,
     val railStationInfo: Map<String, RailStationInfo> = emptyMap(),
-    val busFlatFare: String? = null
+    val busFlatFare: String? = null,
+    val railSameTrackPlatforms: Map<String, List<Set<String>>> = emptyMap()
 )
