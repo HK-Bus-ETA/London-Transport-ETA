@@ -46,6 +46,29 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+private val stopLetterPattern = Regex("""\(Stop ([A-Z0-9]+)\)""", RegexOption.IGNORE_CASE)
+private val stopDirections = mapOf(
+    "N" to "Northbound", "NE" to "North-eastbound", "E" to "Eastbound", "SE" to "South-eastbound",
+    "S" to "Southbound", "SW" to "South-westbound", "W" to "Westbound", "NW" to "North-westbound"
+)
+
+internal fun normalizeLondonStopRemark(value: String): String? {
+    val remark = value.trim()
+    val letter = remark.removeSurrounding("(", ")").let {
+        if (it.startsWith("Stop ", ignoreCase = true)) it.substring(5).trim() else it.trim()
+    }
+    if (letter.startsWith("->") || letter.startsWith("→")) {
+        val direction = letter.removePrefix("->").removePrefix("→").trim().uppercase()
+        return stopDirections[direction]?.let { "($it)" }
+    }
+    return when {
+        remark.isEmpty() -> null
+        remark.startsWith("(") && remark.endsWith(")") -> remark
+        remark.startsWith("Stop ", ignoreCase = true) -> "($remark)"
+        else -> "(Stop $remark)"
+    }
+}
+
 @Serializable
 @Immutable
 data class Stop(
@@ -59,7 +82,8 @@ data class Stop(
         fun deserialize(json: JsonObject): Stop {
             val location = Coordinates.deserialize(json.optJsonObject("location")!!)
             val name = LocalizedText.deserialize(json.optJsonObject("name")!!)
-            val remark = if (json.contains("remark")) LocalizedText.deserialize(json.optJsonObject("remark")!!) else null
+            val remark = json.optJsonObject("remark")?.let(LocalizedText::deserialize)
+                ?.en?.let(::normalizeLondonStopRemark)?.let(::LocalizedText)
             return Stop(location, name, remark)
         }
 
@@ -67,6 +91,7 @@ data class Stop(
             val location = Coordinates.deserialize(input)
             val name = LocalizedText.deserialize(input)
             val remark = input.readNullable { LocalizedText.deserialize(it) }
+                ?.en?.let(::normalizeLondonStopRemark)?.let(::LocalizedText)
             return Stop(location, name, remark)
         }
 
@@ -85,6 +110,8 @@ data class Stop(
     }?: name.asFormattedText() }
 
     val stopLetterSuffix: String get() = remark?.en?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
+
+    val stopLetter: String? get() = remark?.en?.trim()?.let(stopLetterPattern::matchEntire)?.groupValues?.get(1)?.uppercase()
 
     val nameWithStopLetter: LocalizedFormattedText by lazy {
         val suffix = stopLetterSuffix

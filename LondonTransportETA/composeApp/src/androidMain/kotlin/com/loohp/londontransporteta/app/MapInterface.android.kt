@@ -1060,13 +1060,14 @@ actual fun MapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     val hasGooglePlayServices = rememberGooglePlayServicesAvailable(instance)
     if (hasGooglePlayServices) {
-        GoogleMapSelectInterface(instance, initialPosition, onMove)
+        GoogleMapSelectInterface(instance, initialPosition, busStops, onMove)
     } else {
-        DefaultMapSelectInterface(instance, initialPosition, currentRadius, onMove)
+        DefaultMapSelectInterface(instance, initialPosition, currentRadius, busStops, onMove)
     }
 }
 
@@ -1075,6 +1076,7 @@ actual fun MapSelectInterface(
 fun GoogleMapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     val cameraPositionState = rememberCameraPositionState {
@@ -1083,6 +1085,8 @@ fun GoogleMapSelectInterface(
     var hasLocation by remember { mutableStateOf(false) }
     var gpsEnabled by remember { mutableStateOf(false) }
     val backgroundColor = if (Shared.theme.isDarkMode) 0xFF0F0F0F.toInt() else null
+    val density = LocalDensity.current.density
+    val stopIcons = remember(density) { mutableMapOf<String, BitmapDescriptor>() }
     var init by remember { mutableLongStateOf(-1) }
 
     LaunchedEffect (Unit) {
@@ -1136,7 +1140,43 @@ fun GoogleMapSelectInterface(
             cameraPositionState = cameraPositionState,
             mapColorScheme = if (Shared.theme.isDarkMode) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
             onMapLoaded = { init = currentTimeMillis() }
-        ) { /* do nothing */ }
+        ) {
+            for (stop in busStops) {
+                key(stop.id) {
+                    val state = remember(stop.location) { MarkerState(stop.location.toGoogleLatLng()) }
+                    val icon = stopIcons.getOrPut(stop.letter) {
+                        val size = (20 * density).roundToInt().coerceAtLeast(20)
+                        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(bitmap)
+                        val center = size / 2F
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                        paint.color = android.graphics.Color.WHITE
+                        canvas.drawCircle(center, center, center, paint)
+                        paint.color = NEARBY_BUS_STOP_RED.toInt()
+                        canvas.drawCircle(center, center, center - density, paint)
+                        paint.color = android.graphics.Color.WHITE
+                        if (stop.letter.isEmpty()) {
+                            val unit = size / 20F
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeWidth = 1.5F * unit
+                            canvas.drawCircle(center, center, 4.25F * unit, paint)
+                            paint.style = Paint.Style.FILL
+                            canvas.drawRect(center - 6F * unit, center - unit, center + 6F * unit, center + unit, paint)
+                        } else {
+                            paint.typeface = Typeface.DEFAULT_BOLD
+                            paint.textSize = 10 * density
+                            val maxWidth = size - 4 * density
+                            val textWidth = paint.measureText(stop.letter)
+                            if (textWidth > maxWidth) paint.textSize *= maxWidth / textWidth
+                            paint.textAlign = Paint.Align.CENTER
+                            canvas.drawText(stop.letter, center, center - (paint.ascent() + paint.descent()) / 2F, paint)
+                        }
+                        BitmapDescriptorFactory.fromBitmap(bitmap)
+                    }
+                    Marker(state = state, icon = icon, anchor = Offset(0.5F, 0.5F), onClick = { true })
+                }
+            }
+        }
     }
 }
 
@@ -1145,6 +1185,7 @@ fun DefaultMapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     val windowSize = LocalWindowInfo.current.containerSize
@@ -1201,14 +1242,19 @@ fun DefaultMapSelectInterface(
                 if (webViewState.loadingState == LoadingState.Finished) {
                     webViewNavigator.evaluateJavaScript("""
                         layer.clearLayers();
-                        var marker = L.marker([lat, lng]).addTo(layer);
-                        var circle = L.circle([lat, lng], {
+                        L.marker([${position.lat}, ${position.lng}]).addTo(layer);
+                        L.circle([${position.lat}, ${position.lng}], {
                             color: '#199fff',
                             fillColor: '#199fff',
                             fillOpacity: 0.3,
-                            radius: radius
+                            radius: ${currentRadius * 1000F}
                         }).addTo(layer);
                     """.trimIndent())
+                }
+            }
+            LaunchedEffect(busStops, webViewState.loadingState) {
+                if (webViewState.loadingState == LoadingState.Finished) {
+                    webViewNavigator.evaluateJavaScript(busStops.nearbyBusStopsLeafletScript())
                 }
             }
             LanguageDarkModeChangeEffect (webViewState.loadingState) { _, darkMode ->

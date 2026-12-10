@@ -619,6 +619,7 @@ actual fun MapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     KCEFWebContainer {
@@ -681,6 +682,11 @@ actual fun MapSelectInterface(
                         radius: ${currentRadius * 1000F}
                     }).addTo(this.layer);
                 """.trimIndent())
+            }
+        }
+        LaunchedEffect(busStops, webViewState.loadingState) {
+            if (webViewState.loadingState == LoadingState.Finished) {
+                webViewNavigator.evaluateJavaScript(busStops.nearbyBusStopsLeafletScript())
             }
         }
         LanguageDarkModeChangeEffect (webViewState.loadingState) { _, darkMode ->

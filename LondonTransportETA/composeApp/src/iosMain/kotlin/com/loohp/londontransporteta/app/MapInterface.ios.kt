@@ -350,12 +350,13 @@ actual fun MapRouteInterface(
     }
 }
 
-@OptIn(ExperimentalForeignApi::class, ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalWeakApi::class)
 @Composable
 actual fun MapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     val map = remember { MKMapView() }
@@ -366,6 +367,53 @@ actual fun MapSelectInterface(
     var lastLocation by remember { mutableStateOf(initialPosition) }
     var lastZoom by remember { mutableFloatStateOf(0F) }
     var init by remember { mutableStateOf(false) }
+    val busStopAnnotations = remember { mutableMapOf<NearbyBusStopMarker, NearbyBusStopAnnotation>() }
+    val busStopDelegate = remember {
+        object : NSObject(), MKMapViewDelegateProtocol {
+            override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
+                val stop = viewForAnnotation as? NearbyBusStopAnnotation ?: return null
+                return MKAnnotationView(stop, "NearbyBusStop").apply {
+                    setFrame(CGRectMake(0.0, 0.0, 20.0, 20.0))
+                    backgroundColor = Color(NEARBY_BUS_STOP_RED).toUIColor()
+                    layer.cornerRadius = 10.0
+                    layer.borderWidth = 1.0
+                    layer.borderColor = UIColor.whiteColor.CGColor
+                    userInteractionEnabled = false
+                    if (stop.marker.letter.isEmpty()) {
+                        addSubview(UIView(frame = CGRectMake(5.0, 5.0, 10.0, 10.0)).apply {
+                            layer.cornerRadius = 5.0
+                            layer.borderWidth = 1.5
+                            layer.borderColor = UIColor.whiteColor.CGColor
+                        })
+                        addSubview(UIView(frame = CGRectMake(4.0, 9.0, 12.0, 2.0)).apply {
+                            backgroundColor = UIColor.whiteColor
+                        })
+                    } else {
+                        addSubview(UILabel(frame = CGRectMake(1.0, 0.0, 18.0, 20.0)).apply {
+                            text = stop.marker.letter
+                            textColor = UIColor.whiteColor
+                            textAlignment = NSTextAlignmentCenter
+                            font = UIFont.boldSystemFontOfSize(10.0)
+                            adjustsFontSizeToFitWidth = true
+                        })
+                    }
+                }
+            }
+        }
+    }
+    DisposableEffect(map, busStopDelegate) {
+        map.delegate = busStopDelegate
+        onDispose { map.delegate = null }
+    }
+    LaunchedEffect(busStops) {
+        val stops = busStops.toSet()
+        val obsolete = busStopAnnotations.keys.filterNot(stops::contains)
+        map.removeAnnotations(obsolete.mapNotNull(busStopAnnotations::remove))
+        val newStops = stops.filterNot(busStopAnnotations::containsKey)
+        map.addAnnotations(newStops.map { stop ->
+            NearbyBusStopAnnotation(stop).also { busStopAnnotations[stop] = it }
+        })
+    }
 
     LaunchedEffect (gpsEnabled) {
         CoroutineScope(Dispatchers.Main).launch {
@@ -448,6 +496,11 @@ actual fun MapSelectInterface(
             )
         )
     }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private class NearbyBusStopAnnotation(val marker: NearbyBusStopMarker) : MKPointAnnotation() {
+    init { setCoordinate(marker.location.toAppleCoordinates()) }
 }
 
 private fun routeMapFont(size: Double, useMetropolitanFont: Boolean, bold: Boolean = false): UIFont {

@@ -88,6 +88,7 @@ import com.loohp.londontransporteta.common.objects.RouteListType
 import com.loohp.londontransporteta.common.objects.StopIndexedRouteSearchResultEntry
 import com.loohp.londontransporteta.common.objects.asLocalizedText
 import com.loohp.londontransporteta.common.objects.hasStop
+import com.loohp.londontransporteta.common.objects.isBus
 import com.loohp.londontransporteta.common.objects.joinToLocalizedText
 import com.loohp.londontransporteta.common.objects.removeStop
 import com.loohp.londontransporteta.common.objects.toStopIndexed
@@ -132,7 +133,6 @@ import com.loohp.londontransporteta.compose.verticalScrollBar
 import com.loohp.londontransporteta.utils.Small
 import com.loohp.londontransporteta.utils.adjustAlpha
 import com.loohp.londontransporteta.utils.append
-import com.loohp.londontransporteta.utils.appendFormatted
 import com.loohp.londontransporteta.utils.asAnnotatedString
 import com.loohp.londontransporteta.utils.asContentAnnotatedString
 import com.loohp.londontransporteta.utils.checkLocationPermission
@@ -366,25 +366,24 @@ fun NearbyInterfaceBody(instance: AppActiveContext, visible: Boolean) {
                             )
                         } }
                         nearbyRoutesResult?.let {
-                            PlatformText(
-                                modifier = Modifier
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
                                     .padding(top = 10.dp, start = 10.dp, end = 10.dp)
-                                    .plainTooltip(nearbyStopNames[Shared.language]),
-                                color = ButtonDefaults.textButtonColors().contentColor,
-                                fontSize = 20.sp,
-                                text = buildAnnotatedString {
-                                    appendFormatted(it.closestStop.remarkedName[Shared.language])
-                                    val extraStopsCount = nearbyStops.size - 1
-                                    if (extraStopsCount > 1) {
-                                        append(" ")
-                                        append("(+$extraStopsCount)", SpanStyle(fontSize = TextUnit.Small))
-                                    }
-                                    if (customCenterPosition != null) {
-                                        append(" ")
-                                        append("[Custom]", SpanStyle(fontSize = TextUnit.Small))
-                                    }
-                                }
-                            )
+                                    .plainTooltip(nearbyStopNames[Shared.language])
+                            ) {
+                                val color = ButtonDefaults.textButtonColors().contentColor
+                                PlatformText("Local public transport near...", color = color, fontSize = 13.sp)
+                                PlatformText(
+                                    text = buildAnnotatedString {
+                                        append(it.closestStop.name.en)
+                                        if (customCenterPosition != null) {
+                                            append(" [Custom]", SpanStyle(fontSize = TextUnit.Small))
+                                        }
+                                    },
+                                    color = color,
+                                    fontSize = 20.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -489,6 +488,13 @@ fun NearbyInterfaceBody(instance: AppActiveContext, visible: Boolean) {
         var position by remember { mutableStateOf(initialPosition) }
         var pxPerKm by remember { mutableFloatStateOf(1F) }
         var stopsInRange by remember { mutableStateOf(emptyList<Registry.NearbyStopSearchResult>()) }
+        var busStopMarkers by remember { mutableStateOf(emptyList<NearbyBusStopMarker>()) }
+        val registry = remember(instance) { Registry.getInstance(instance) }
+        val busStopIds = remember(registry) {
+            registry.getRouteList().values.flatMapTo(mutableSetOf()) { route ->
+                route.stops.filterKeys { it.isBus }.values.flatten()
+            }
+        }
         var nearestStop: Registry.NearbyStopSearchResult? by remember { mutableStateOf(null) }
         var searchingLocation by remember { mutableStateOf(false) }
         var textInput by remember { mutableStateOf(TextFieldValue()) }
@@ -497,14 +503,21 @@ fun NearbyInterfaceBody(instance: AppActiveContext, visible: Boolean) {
         var updating by remember { mutableStateOf(false) }
 
         LaunchedEffect (position) {
-            CoroutineScope(Dispatchers.IO).launch {
-                val stopsInRangeAsync = Registry.getInstance(instance).findNearbyStops(position, position.radius.toDouble())
-                val nearestStopAsync = Registry.getInstance(instance).findNearestStops(position)
-                withContext(Dispatchers.Main) {
-                    stopsInRange = stopsInRangeAsync
-                    nearestStop = nearestStopAsync
-                }
+            val currentPosition = position
+            val searchRadius = currentPosition.radius.toDouble()
+            // Keep surrounding stops on the map for orientation, even with a tiny search circle.
+            val markerRadius = (searchRadius + 0.2).coerceAtLeast(0.5)
+            val (stops, nearest, markers) = withContext(Dispatchers.Default) {
+                val surroundingStops = registry.findNearbyStops(currentPosition, markerRadius)
+                val selectedStops = surroundingStops.takeWhile { it.distance <= searchRadius }
+                val nearest = surroundingStops.firstOrNull() ?: registry.findNearestStops(currentPosition)
+                val markers = surroundingStops.filter { it.stopId in busStopIds }
+                    .map { NearbyBusStopMarker(it.stopId, it.stop.location, it.stop.stopLetter.orEmpty()) }
+                Triple(selectedStops, nearest, markers)
             }
+            stopsInRange = stops
+            nearestStop = nearest
+            busStopMarkers = markers
         }
 
         PlatformAlertDialog(
@@ -702,6 +715,7 @@ fun NearbyInterfaceBody(instance: AppActiveContext, visible: Boolean) {
                                 instance = instance,
                                 initialPosition = initialPosition,
                                 currentRadius = position.radius,
+                                busStops = busStopMarkers,
                                 onMove = { pos, zoom ->
                                     position = RadiusCenterPosition(pos.lat, pos.lng, position.radius)
                                     pxPerKm = 256F * 2F.pow(zoom) / 12742F

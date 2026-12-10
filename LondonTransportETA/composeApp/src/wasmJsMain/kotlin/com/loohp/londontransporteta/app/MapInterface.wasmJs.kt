@@ -168,6 +168,7 @@ actual fun MapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 ) {
     val shouldHide by ScreenState.hasInterruptElement.collectAsStateMultiplatform()
@@ -196,6 +197,9 @@ actual fun MapSelectInterface(
     LaunchedEffect (position, currentRadius) {
         webMap.show()
         webMap.updateSelect(position.lat, position.lng, currentRadius * 1000F)
+    }
+    LaunchedEffect(busStops) {
+        webMap.updateNearbyBusStops(busStops.nearbyBusStopsJson())
     }
     LaunchedEffect (initialPosition) {
         if (init) {
@@ -273,6 +277,7 @@ external class WebMap(
     fun startSelect(lat: Double, lng: Double, radius: Float, onMoveCallback: (Double, Double, Double) -> Unit)
     fun flyToSelect(lat: Double, lng: Double)
     fun updateSelect(lat: Double, lng: Double, radius: Float)
+    fun updateNearbyBusStops(stops: String)
     fun clearMarkings()
     fun addMarkings(stopsJsArray: String, stopNamesJsArray: String, pathsJsArray: String, colorHex: String, opacity: Float, outlineHex: String?, outlineOpacity: Float, iconFile: String, closedStopIndices: String, anchorX: Float, anchorY: Float, indexMap: String, shouldShowStopIndex: Boolean, selectStopCallback: (Int) -> Unit)
     fun updateLineColor(sectionIndex: Int, colorHex: String, opacity: Float, outlineHex: String?, outlineOpacity: Float)

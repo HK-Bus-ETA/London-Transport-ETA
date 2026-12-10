@@ -30,6 +30,7 @@ import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.objects.SplashEntry
 import com.loohp.londontransporteta.common.objects.Stop
 import com.loohp.londontransporteta.common.objects.withoutLondonRailStationSuffix
+import com.loohp.londontransporteta.common.objects.normalizeLondonStopRemark
 import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
 import com.loohp.londontransporteta.common.utils.currentTimeMillis
 import kotlinx.datetime.LocalDate
@@ -72,7 +73,7 @@ internal data class LondonCatalogue(
             .toSet()
         val stopList = stops.mapValues { (id, stop) ->
             val name = if (id in railStopIds) stop.name.withoutLondonRailStationSuffix() else stop.name
-            val remark = stop.remark ?: stop.letter?.let(::legacyStopRemark)
+            val remark = (stop.remark ?: stop.letter)?.let(::normalizeLondonStopRemark)
             Stop(Coordinates(stop.lat, stop.lng), englishText(name), remark?.let(::englishText))
         }
         return DataContainer(
@@ -95,7 +96,7 @@ internal data class LondonCatalogue(
                 if (busStopIds.isEmpty()) return data
                 val stops = sheet.stopList.mapValues { (id, stop) ->
                     if (id in busStopIds) {
-                        val remark = stop.remark?.en?.let(::legacyStopRemark)
+                        val remark = stop.remark?.en?.let(::normalizeLondonStopRemark)
                         stop.copy(remark = remark?.let(::englishText))
                     } else {
                         stop
@@ -135,16 +136,6 @@ internal data class LondonCatalogue(
                 splashEntries = data.splashEntries,
                 busFlatFare = data.busFlatFare
             )
-        }
-
-        private fun legacyStopRemark(value: String): String? {
-            val letter = value.trim()
-            return when {
-                letter.isEmpty() -> null
-                letter.startsWith("(") && letter.endsWith(")") -> letter
-                letter.startsWith("Stop ", ignoreCase = true) -> "($letter)"
-                else -> "(Stop $letter)"
-            }
         }
 
         private fun englishText(text: String): LocalizedText = LocalizedText(text)

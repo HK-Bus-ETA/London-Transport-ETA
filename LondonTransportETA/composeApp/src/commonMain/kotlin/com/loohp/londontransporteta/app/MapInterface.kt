@@ -43,6 +43,9 @@ import com.loohp.londontransporteta.common.utils.Immutable
 import com.loohp.londontransporteta.common.utils.buildImmutableList
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonArray
 
 
 @Immutable
@@ -95,8 +98,46 @@ expect fun MapSelectInterface(
     instance: AppActiveContext,
     initialPosition: Coordinates,
     currentRadius: Float,
+    busStops: List<NearbyBusStopMarker>,
     onMove: (Coordinates, Float) -> Unit
 )
+
+@Immutable
+data class NearbyBusStopMarker(val id: String, val location: Coordinates, val letter: String)
+
+internal const val NEARBY_BUS_STOP_RED = 0xFFD41B29
+
+internal fun List<NearbyBusStopMarker>.nearbyBusStopsJson(): String = buildJsonArray {
+    for (stop in this@nearbyBusStopsJson) {
+        addJsonArray {
+            add(stop.location.lat)
+            add(stop.location.lng)
+            add(stop.letter)
+        }
+    }
+}.toString()
+
+internal fun List<NearbyBusStopMarker>.nearbyBusStopsLeafletScript(): String = """
+    (() => {
+        if (!map.nearbyBusStopLayer) map.nearbyBusStopLayer = L.layerGroup().addTo(map);
+        map.nearbyBusStopLayer.clearLayers();
+        for (const [lat, lng, letter] of ${nearbyBusStopsJson()}) {
+            const badge = document.createElement('span');
+            badge.style.cssText = 'display:grid;place-items:center;width:20px;height:20px;box-sizing:border-box;border:1px solid white;border-radius:50%;background:#d41b29;color:white;font:bold 10px sans-serif';
+            badge.textContent = letter;
+            if (!letter) {
+                badge.style.backgroundImage = 'linear-gradient(white, white), radial-gradient(circle, transparent 3.4px, white 3.5px, white 4.9px, transparent 5px)';
+                badge.style.backgroundSize = '12px 2px, 10px 10px';
+                badge.style.backgroundPosition = 'center';
+                badge.style.backgroundRepeat = 'no-repeat';
+            }
+            L.marker([lat, lng], {
+                icon: L.divIcon({html: badge, className: '', iconSize: [20, 20], iconAnchor: [10, 10]}),
+                interactive: false
+            }).addTo(map.nearbyBusStopLayer);
+        }
+    })();
+""".trimIndent()
 
 expect val isMapOverlayAlwaysOnTop: Boolean
 

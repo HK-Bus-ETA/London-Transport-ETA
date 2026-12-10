@@ -1132,20 +1132,16 @@ fun RouteRow(
     var isNightRoute by remember { mutableStateOf(false) }
     val londonBadge = rememberLondonBusRouteBadge(route.route!!, co, instance)
     val operatingDays = Registry.getInstance(instance).replacementBusOperatingDays(route.route!!)
+    val nearbyStopInfo = route.stopInfo.takeIf { listType == RouteListType.NEARBY }
     val secondLine = remember(route, co, routeNumber, dest, secondLineCoColor, listType, localContentColor, strike, operatingDays) { buildList {
         operatingDays?.let { add(it.asAnnotatedString(SpanStyle(color = secondLineCoColor))) }
         if (listType == RouteListType.RECENT) {
             add(instance.formatDateTime((Shared.findLookupRouteTime(route.routeKey)?: 0).toLocalDateTime(), true).asAnnotatedString(SpanStyle(color = localContentColor.adjustAlpha(0.6F))))
         }
-        if (route.stopInfo != null) {
+        if (route.stopInfo != null && nearbyStopInfo == null) {
             add(buildAnnotatedString {
                 val stopName = route.stopInfo!!.data!!.name
                 append(stopName[Shared.language], SpanStyle(textDecoration = strike))
-                append("", SpanStyle(fontSize = TextUnit.Small))
-                if (listType == RouteListType.NEARBY) {
-                    val distance = (route.stopInfo!!.distance * 1000).roundToInt()
-                    append("  $distance${"m"}", SpanStyle(fontSize = TextUnit.Small))
-                }
             })
         }
         if (railLine != null || (showCircularOrigin && route.route!!.isCircular)) {
@@ -1325,7 +1321,40 @@ fun RouteRow(
                 )
             }
         }
-        if (secondLine.isEmpty() && otherDests == null) {
+        if (nearbyStopInfo != null) {
+            Column(Modifier.weight(1F)) {
+                Row(horizontalArrangement = Arrangement.Start) {
+                    PlatformText(
+                        modifier = Modifier.alignByBaseline(),
+                        fontSize = 22F.sp * textScale,
+                        lineHeight = 1.1F.em,
+                        maxLines = 1,
+                        text = routeDestinationPrefix[Shared.language].asAnnotatedString(SpanStyle(fontSize = TextUnit.Small))
+                    )
+                    PlatformText(
+                        modifier = Modifier.alignByBaseline().weight(1F),
+                        fontSize = 22F.sp * textScale,
+                        lineHeight = 1.1F.em,
+                        text = dest
+                    )
+                }
+                PlatformText(
+                    fontSize = 16F.sp * textScale,
+                    lineHeight = 1.1F.em,
+                    textDecoration = strike,
+                    text = nearbyStopInfo.data?.name?.en.orEmpty()
+                )
+                val stop = nearbyStopInfo.data
+                val description = stop?.stopLetter?.let { "Stop $it" }
+                    ?: stop?.remark?.en?.removeSurrounding("(", ")")
+                val distance = (nearbyStopInfo.distance * 1000).roundToInt()
+                PlatformText(
+                    fontSize = 13F.sp * textScale,
+                    lineHeight = 1.1F.em,
+                    text = listOfNotNull(description, "$distance m").joinToString(" · ")
+                )
+            }
+        } else if (secondLine.isEmpty() && otherDests == null) {
             Row(
                 modifier = Modifier.weight(1F),
                 horizontalArrangement = Arrangement.Start,
