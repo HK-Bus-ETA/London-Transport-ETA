@@ -346,7 +346,7 @@ class Registry {
         Shared.downloadSplash = PREFERENCES!!.downloadSplash
         Shared.lastNearbyLocation = PREFERENCES!!.lastNearbyLocation
         Shared.disableNavBarQuickActions = PREFERENCES!!.disableNavBarQuickActions
-        Shared.useExperimentalData = PREFERENCES!!.useExperimentalData
+        Shared.useExperimentalData.value = PREFERENCES!!.useExperimentalData
         Shared.updateFavoriteStops {
             if (it.value != PREFERENCES!!.favouriteStops) {
                 it.value = PREFERENCES!!.favouriteStops.toImmutableList()
@@ -519,7 +519,7 @@ class Registry {
     }
 
     fun setUseExperimentalData(useExperimentalData: Boolean, context: AppContext) {
-        Shared.useExperimentalData = useExperimentalData
+        Shared.useExperimentalData.value = useExperimentalData
         PREFERENCES!!.useExperimentalData = useExperimentalData
         savePreferences(context)
     }
@@ -691,7 +691,7 @@ class Registry {
         Shared.historyEnabled = PREFERENCES!!.historyEnabled
         Shared.showRouteMap = PREFERENCES!!.showRouteMap
         Shared.disableNavBarQuickActions = PREFERENCES!!.disableNavBarQuickActions
-        Shared.useExperimentalData = PREFERENCES!!.useExperimentalData
+        Shared.useExperimentalData.value = PREFERENCES!!.useExperimentalData
         Shared.updateFavoriteStops {
             it.value = PREFERENCES!!.favouriteStops.toImmutableList()
         }

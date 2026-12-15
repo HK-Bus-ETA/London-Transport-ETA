@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="15dp"
+    android:viewportWidth="62" android:viewportHeight="39">
+    <!-- British Rail double arrow, geometry from Commons File:National Rail logo.svg. -->
+    <group>
+        <clip-path android:pathData="M0,0H62V39H0Z" />
+        <path android:strokeColor="#ED1C24" android:strokeWidth="6"
+            android:pathData="M1,-8.9 46,12.4 16,26.6 61,47.9" />
+        <path android:strokeColor="#ED1C24" android:strokeWidth="6.4"
+            android:pathData="M0,12.4H62M62,26.6H0" />
+    </group>
+</vector>

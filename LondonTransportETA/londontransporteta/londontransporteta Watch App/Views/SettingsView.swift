@@ -148,6 +148,11 @@ struct SettingsView: AppScreenView {
                     text: ("Share App").asAttributedString()
                 )
                 SettingsButton(
+                    onClick: appContext.handleWebpages(url: SharedKt.LONDON_PRIVACY_POLICY_URL, longClick: false, haptics: hapticsFeedback()),
+                    icon: { (Image(systemName: "person.fill"), true) },
+                    text: "Privacy Policy".asAttributedString()
+                )
+                SettingsButton(
                     icon: { (Image(systemName: "applewatch"), true) },
                     text: ("App Platform").asAttributedString(),
                     subText: "watchOS".asAttributedString()

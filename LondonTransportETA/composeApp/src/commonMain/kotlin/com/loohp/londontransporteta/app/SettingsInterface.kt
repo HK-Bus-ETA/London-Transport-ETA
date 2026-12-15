@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.github.ajalt.colormath.model.RGB
+import com.loohp.londontransporteta.appcontext.PlatformType
 import com.loohp.londontransporteta.appcontext.compose
 import com.loohp.londontransporteta.appcontext.composePlatform
 import com.loohp.londontransporteta.appcontext.isDarkMode
@@ -74,6 +76,8 @@ import com.loohp.londontransporteta.common.objects.ETADisplayMode
 import com.loohp.londontransporteta.common.objects.Preferences
 import com.loohp.londontransporteta.common.objects.Theme
 import com.loohp.londontransporteta.common.objects.WearableConnectionState
+import com.loohp.londontransporteta.common.shared.BASE_URL
+import com.loohp.londontransporteta.common.shared.LONDON_PRIVACY_POLICY_URL
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
@@ -82,9 +86,12 @@ import com.loohp.londontransporteta.common.utils.decodeFromStringReadChannel
 import com.loohp.londontransporteta.common.utils.pad
 import com.loohp.londontransporteta.common.utils.toLocalDateTime
 import com.loohp.londontransporteta.compose.Bolt
+import com.loohp.londontransporteta.compose.Computer
+import com.loohp.londontransporteta.compose.Dangerous
 import com.loohp.londontransporteta.compose.DarkMode
 import com.loohp.londontransporteta.compose.DismissRequestType
 import com.loohp.londontransporteta.compose.Download
+import com.loohp.londontransporteta.compose.Fingerprint
 import com.loohp.londontransporteta.compose.FormatBold
 import com.loohp.londontransporteta.compose.LightMode
 import com.loohp.londontransporteta.compose.Map
@@ -97,16 +104,23 @@ import com.loohp.londontransporteta.compose.PlatformOutlinedTextField
 import com.loohp.londontransporteta.compose.PlatformText
 import com.loohp.londontransporteta.compose.Schedule
 import com.loohp.londontransporteta.compose.ScrollBarConfig
+import com.loohp.londontransporteta.compose.Share
 import com.loohp.londontransporteta.compose.Settings
+import com.loohp.londontransporteta.compose.Smartphone
+import com.loohp.londontransporteta.compose.Tablet
 import com.loohp.londontransporteta.compose.TextFields
 import com.loohp.londontransporteta.compose.TextRotationNone
 import com.loohp.londontransporteta.compose.Timer
 import com.loohp.londontransporteta.compose.Update
 import com.loohp.londontransporteta.compose.Upload
+import com.loohp.londontransporteta.compose.Watch
 import com.loohp.londontransporteta.compose.applyIf
 import com.loohp.londontransporteta.compose.colorpicker.ClassicColorPicker
 import com.loohp.londontransporteta.compose.colorpicker.HsvColor
+import com.loohp.londontransporteta.appcontext.common
 import com.loohp.londontransporteta.compose.combinedClickable
+import com.loohp.londontransporteta.compose.platformShowDownloadAppBottomSheet
+import com.loohp.londontransporteta.compose.rememberSpamClickDetector
 import com.loohp.londontransporteta.compose.shouldBeTintedForIcons
 import com.loohp.londontransporteta.compose.verticalScrollWithScrollbar
 import com.loohp.londontransporteta.utils.DrawableResource
@@ -141,7 +155,11 @@ expect fun rememberWearableConnected(context: AppContext): State<WearableConnect
 
 @Composable
 fun SettingsInterface(instance: AppActiveContext) {
+    val haptic = LocalHapticFeedback.current
     val scroll = rememberScrollState()
+    val wearableConnection by rememberWearableConnected(instance)
+    val testMode by Shared.useExperimentalData.collectAsState()
+    val testModeTapDetector = rememberSpamClickDetector(requiredClicks = 10, timeWindowMillis = 5000)
 
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -345,6 +363,59 @@ fun SettingsInterface(instance: AppActiveContext) {
                 icon = PlatformIcons.Outlined.Download,
                 text = "Import Preferences".asAnnotatedString(),
             )
+            val smartwatchStatus = when (wearableConnection) {
+                WearableConnectionState.CONNECTED -> "Connected ✓"
+                WearableConnectionState.PAIRED -> "Paired (watch app in the background)"
+                else -> null
+            }
+            SettingsRow(
+                onClick = platformShowDownloadAppBottomSheet ?: instance.handleWebpages(BASE_URL, false, haptic.common),
+                enabled = smartwatchStatus == null,
+                icon = PlatformIcons.Outlined.Watch,
+                text = (if (smartwatchStatus == null) "Smart Watch App" else "Smart Watch Sync").asAnnotatedString(),
+                subText = (smartwatchStatus ?: when {
+                    !composePlatform.mayHaveWatch -> "watchOS / Wear OS"
+                    composePlatform.applePlatform -> "Apple Watch"
+                    else -> "Wear OS"
+                }).asAnnotatedString()
+            )
+            SettingsRow(
+                onClick = { instance.compose.shareUrl(BASE_URL, "London Transport ETA") },
+                icon = PlatformIcons.Outlined.Share,
+                text = "Share App".asAnnotatedString()
+            )
+            SettingsRow(
+                onClick = instance.handleWebpages(LONDON_PRIVACY_POLICY_URL, false, haptic.common),
+                icon = PlatformIcons.Outlined.Fingerprint,
+                text = "Privacy Policy".asAnnotatedString()
+            )
+            SettingsRow(
+                onClick = {
+                    if (!testMode && testModeTapDetector.onClick { tapsLeft ->
+                            if (tapsLeft in 1..5) {
+                                instance.showToastText("$tapsLeft more taps to enable test mode", ToastDuration.SHORT)
+                            }
+                        }) {
+                        Registry.getInstance(instance).setUseExperimentalData(true, instance)
+                        instance.showToastText("Test mode enabled", ToastDuration.SHORT)
+                    }
+                },
+                icon = when (composePlatform.type) {
+                    PlatformType.PHONE -> PlatformIcons.Outlined.Smartphone
+                    PlatformType.TABLET -> PlatformIcons.Outlined.Tablet
+                    PlatformType.COMPUTER -> PlatformIcons.Outlined.Computer
+                },
+                text = "App Platform".asAnnotatedString(),
+                subText = composePlatform.displayName.asAnnotatedString()
+            )
+            if (testMode) {
+                SettingsRow(
+                    onClick = { Registry.getInstance(instance).setUseExperimentalData(false, instance) },
+                    icon = PlatformIcons.Filled.Dangerous,
+                    text = "Test Mode".asAnnotatedString(),
+                    subText = "Tap to disable".asAnnotatedString()
+                )
+            }
             SettingsRow(
                 icon = DrawableResource("icon_circle.png"),
                 text = "London Transport ETA v${instance.versionName} (${instance.versionCode})".asAnnotatedString(),

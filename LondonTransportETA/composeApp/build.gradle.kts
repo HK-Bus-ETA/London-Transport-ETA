@@ -193,6 +193,7 @@ android {
 
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
     sourceSets["main"].res.srcDirs("src/androidMain/res")
+    sourceSets["main"].assets.srcDir("src/androidMain/assets")
     sourceSets["main"].resources.srcDirs("src/commonMain/resources")
 
     defaultConfig {
@@ -202,8 +203,8 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 45
-        versionName = "1.0.0"
+        versionCode = 47
+        versionName = "1.0.1"
     }
     packaging {
         resources {
@@ -242,11 +243,11 @@ compose.desktop {
             modules("java.net.http")
 
             packageName = "London Transport ETA"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             vendor = "London Transport ETA"
 
             macOS {
-                packageBuildVersion = "12"
+                packageBuildVersion = "13"
                 iconFile.set(project.file("icon.icns"))
             }
             windows {

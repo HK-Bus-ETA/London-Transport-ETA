@@ -90,6 +90,7 @@ import com.loohp.londontransporteta.common.appcontext.AppScreen
 import com.loohp.londontransporteta.common.objects.ETADisplayMode
 import com.loohp.londontransporteta.common.objects.WearableConnectionState
 import com.loohp.londontransporteta.common.shared.BASE_URL
+import com.loohp.londontransporteta.common.shared.LONDON_PRIVACY_POLICY_URL
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.toLocalDateTime
@@ -288,6 +289,15 @@ fun SettingsInterface(instance: AppActiveContext) {
                     onLongClick = instance.wear.handleWebpages(BASE_URL, watchFirst = true, true, haptic.common),
                     icon = Icons.Outlined.Share,
                     text = ("Share App").asAnnotatedString()
+                )
+            }
+            item {
+                SettingsButton(
+                    instance = instance,
+                    onClick = instance.handleWebpages(LONDON_PRIVACY_POLICY_URL, false, haptic.common),
+                    onLongClick = instance.wear.handleWebpages(LONDON_PRIVACY_POLICY_URL, watchFirst = true, true, haptic.common),
+                    icon = Icons.Outlined.Fingerprint,
+                    text = "Privacy Policy".asAnnotatedString()
                 )
             }
             item {

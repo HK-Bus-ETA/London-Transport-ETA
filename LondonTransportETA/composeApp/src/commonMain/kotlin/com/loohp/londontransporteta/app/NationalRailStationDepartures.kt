@@ -94,8 +94,34 @@ internal data class NationalRailMapStation(
     val layoutUrl: String? = null,
     val location: Coordinates? = null,
     val stationInfo: RailStationInfo? = null,
-    val stepFreeCategory: String? = null
-)
+    val stepFreeCategory: String? = null,
+    val corridorGrouping: Boolean = false,
+    val oysterPayAsYouGo: Boolean? = null,
+    val contactlessPayAsYouGo: Boolean? = null
+) {
+    fun withPayAsYouGoFallback(stored: NationalRailMapStation?): NationalRailMapStation {
+        if (stored == null || (stored.oysterPayAsYouGo == null && stored.contactlessPayAsYouGo == null)) return this
+        val info = stationInfo ?: RailStationInfo()
+        return copy(
+            stationInfo = info.copy(fareZones = info.fareZones.ifEmpty { stored.stationInfo?.fareZones.orEmpty() }),
+            oysterPayAsYouGo = oysterPayAsYouGo ?: stored.oysterPayAsYouGo,
+            contactlessPayAsYouGo = contactlessPayAsYouGo ?: stored.contactlessPayAsYouGo
+        )
+    }
+
+    val payAsYouGoNote: String?
+        get() = when {
+            oysterPayAsYouGo == false && contactlessPayAsYouGo == false ->
+                "Oyster and contactless pay as you go are not valid"
+            oysterPayAsYouGo == false && contactlessPayAsYouGo == true ->
+                "Contactless pay as you go only. Oyster is not valid."
+            oysterPayAsYouGo == false -> "Oyster pay as you go is not valid"
+            contactlessPayAsYouGo == false -> "Contactless pay as you go is not valid"
+            oysterPayAsYouGo == true && contactlessPayAsYouGo == true ->
+                "Oyster and contactless pay as you go accepted"
+            else -> null
+        }
+}
 
 private val centralLondonCallingCodes = setOf(
     "BFR", "CST", "CHX", "CTK", "EUS", "FST", "KGX", "LBG", "LST", "MYB", "MOG", "PAD", "STP", "VIC", "WAE", "WAT", "ZFD"
@@ -103,9 +129,10 @@ private val centralLondonCallingCodes = setOf(
 private const val CENTRAL_DIRECTION = "Towards Central London"
 private const val AWAY_DIRECTION = "Away from Central London"
 private const val OTHER_DIRECTION = "Other departures"
+private const val ALL_DEPARTURES = "All departures"
 
 private fun Departure.direction(station: NationalRailMapStation): String {
-    if (station.terminal) return "Departures"
+    if (station.terminal && !station.corridorGrouping) return "Departures"
     val directCalls = callingPointGroups.orEmpty().filter { !it.associationCancelled && !it.serviceChangeRequired }
         .flatMap { group -> group.stops.filterNot { it.cancelled || it.crs == station.crs }.mapNotNull { it.crs } }
     // A destination with a change of train is unsuitable for inferring this train's direction.
@@ -162,6 +189,7 @@ internal fun NationalRailStationDepartures(
 ) {
     var crs by rememberSaveable(stations) { mutableStateOf(stations.first().crs) }
     val station = stations.firstOrNull { it.crs == crs } ?: stations.first()
+    var allDepartures by rememberSaveable(station.crs) { mutableStateOf(false) }
     var board by remember(station) { mutableStateOf<NationalRailDepartures.Board?>(null) }
     var unavailable by remember(station) { mutableStateOf(false) }
     var attempt by remember(station) { mutableStateOf(0) }
@@ -188,10 +216,17 @@ internal fun NationalRailStationDepartures(
                 (predicted ?: scheduled)?.minutesAfter(now)?.coerceAtLeast(0) ?: Int.MAX_VALUE
             }
     }
-    val directions = remember(services, station) { services.groupBy { it.direction(station) } }
+    val showAll = allDepartures && station.corridorGrouping
+    val directions = remember(services, station, showAll) {
+        if (showAll && services.isNotEmpty()) mapOf(ALL_DEPARTURES to services) else services.groupBy { it.direction(station) }
+    }
     val displayOrder = listOf(CENTRAL_DIRECTION) + station.directions.values.distinct() +
         listOf("Departures", AWAY_DIRECTION, OTHER_DIRECTION)
-    val visibleDirections = displayOrder.distinct().filter { it in directions || it in station.directionLabels }
+    val visibleDirections = when {
+        showAll -> listOf(ALL_DEPARTURES)
+        station.corridorGrouping -> displayOrder.distinct().filter(directions::containsKey)
+        else -> displayOrder.distinct().filter { it in directions || it in station.directionLabels }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (stations.size > 1) {
             item {
@@ -211,6 +246,13 @@ internal fun NationalRailStationDepartures(
                             )
                         }
                     }
+                }
+            }
+        }
+        if (station.corridorGrouping && services.isNotEmpty() && board?.servicesAvailable != false) {
+            item(key = "${station.crs}:board-view") {
+                TextButton(onClick = { allDepartures = !allDepartures }) {
+                    PlatformText(if (showAll) "Group by direction" else "Show all departures")
                 }
             }
         }
@@ -242,7 +284,7 @@ internal fun NationalRailStationDepartures(
             else -> {
                 for (heading in visibleDirections) {
                     val trains = directions[heading].orEmpty()
-                    val limit = if (visibleDirections.size == 1) 14 else 7
+                    val limit = if (showAll) trains.size else if (visibleDirections.size == 1) 14 else 7
                     val directionKey = "${station.crs}:direction:$heading"
                     item(key = "$directionKey:heading") {
                         RailMapDepartureHeading(heading, Modifier.animateItem())

@@ -508,13 +508,19 @@ private fun constrainPan(pan: Offset, size: IntSize, zoom: Float, bottomClearanc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
+internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     var index by remember { mutableStateOf<RailMapIndex?>(null) }
     var bundledStationInfo by remember { mutableStateOf<Map<String, RailStationInfo>>(emptyMap()) }
     var bundledNationalRailStations by remember { mutableStateOf(NationalRailMapStations()) }
     val catalogueBaseUrl = instance.londonCatalogueBaseUrl
     var publishedNationalRailStations by remember(catalogueBaseUrl) { mutableStateOf<NationalRailMapStations?>(null) }
-    val nationalRailStations = publishedNationalRailStations ?: bundledNationalRailStations
+    val nationalRailStations = remember(publishedNationalRailStations, bundledNationalRailStations) {
+        publishedNationalRailStations?.let { published ->
+            published.copy(boards = published.boards.mapValues { (code, board) ->
+                board.withPayAsYouGoFallback(bundledNationalRailStations.boards[code])
+            })
+        } ?: bundledNationalRailStations
+    }
     LaunchedEffect(Unit) {
         try {
             bundledNationalRailStations = withContext(Dispatchers.Default) {
@@ -1173,6 +1179,41 @@ internal fun StationSheetHeading(title: String, station: Boolean = false) {
     )
 }
 
+@Composable
+internal fun NationalRailGeoStationSheet(
+    instance: AppActiveContext,
+    board: NationalRailMapStation,
+    active: Boolean,
+    dismiss: () -> Unit
+) {
+    val station = remember(board.crs) { RailMapStation(0F, 0F, emptyList()) }
+    val stationDataCache = remember(instance.londonCatalogueBaseUrl) {
+        RailStationDataCache(instance.londonCatalogueBaseUrl)
+    }
+    RailMapStationSheet(
+        instance = instance,
+        station = station,
+        ids = emptySet(),
+        status = null,
+        isStarting = false,
+        night = false,
+        stationNightLines = emptySet(),
+        bundledStationInfo = emptyMap(),
+        nationalRailBoards = listOf(board),
+        fareOrigin = null,
+        fareStopIds = emptySet(),
+        railFareCache = remember { RailFareCache() },
+        stationDataCache = stationDataCache,
+        liveFailed = false,
+        appActive = active,
+        lastSelectedLine = NATIONAL_RAIL_TAB,
+        onLineSelected = {},
+        setStarting = {},
+        openStatus = { _, _ -> },
+        dismiss = dismiss
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RailMapStationSheet(
@@ -1217,7 +1258,8 @@ private fun RailMapStationSheet(
             operator to railMapDepartureDirections(operator, entries, lineRoutes[operator].orEmpty())
         }
     }
-    val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en } ?: "Station"
+    val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en }
+        ?: nationalRailBoards.firstOrNull()?.name ?: "Station"
     val lines = remember(groups, nationalRailBoards.isNotEmpty()) {
         buildList {
             addAll(groups.map { it.key.name })
@@ -1371,7 +1413,8 @@ private fun RailMapStationSheet(
                                 Column(Modifier.fillMaxWidth()) {
                                     RailStationDetails(
                                         details = listOf(publishedInfo.copy(fareZones = zones)),
-                                        stepFreeCategory = board.stepFreeCategory
+                                        stepFreeCategory = board.stepFreeCategory,
+                                        payAsYouGoNote = board.payAsYouGoNote
                                     )
                                     Column(
                                         Modifier.fillMaxWidth().padding(top = 24.dp, start = 8.dp, end = 8.dp),
@@ -1533,7 +1576,8 @@ private fun NationalRailStationLinks(instance: AppActiveContext, board: National
 private fun RailStationDetails(
     details: List<RailStationInfo>,
     line: String? = null,
-    stepFreeCategory: String? = null
+    stepFreeCategory: String? = null,
+    payAsYouGoNote: String? = null
 ) {
     val zones = details.flatMap { it.fareZones }.map { it.trim() }.filter {
         it.isNotEmpty() && !it.equals("NA", ignoreCase = true) && !it.equals("N/A", ignoreCase = true)
@@ -1562,6 +1606,14 @@ private fun RailStationDetails(
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 4.dp),
                 fontSize = 18.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        if (zones.any { it.equals("Outside", ignoreCase = true) } && payAsYouGoNote != null) {
+            PlatformText(
+                text = payAsYouGoNote,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
+                fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )
         }

@@ -86,6 +86,7 @@ import kotlin.time.toDuration
 
 
 expect val BASE_URL: String
+const val LONDON_PRIVACY_POLICY_URL = "https://data.londontransporteta.co.uk/PRIVACY_POLICY.html"
 
 @Immutable
 object Shared {
@@ -241,7 +242,7 @@ object Shared {
     var downloadSplash = true
     var lastNearbyLocation: RadiusCenterPosition? = null
     var disableNavBarQuickActions = false
-    var useExperimentalData = false
+    val useExperimentalData = MutableStateFlow(false).wrap()
     var disableBoldDest = false
     val useMetropolitanFont = MutableStateFlow(true).wrap()
     var receiveAlerts = false
