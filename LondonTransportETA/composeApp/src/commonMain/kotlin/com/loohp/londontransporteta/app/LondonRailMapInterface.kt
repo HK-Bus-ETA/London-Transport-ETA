@@ -184,7 +184,6 @@ import com.loohp.londontransporteta.common.objects.removeStop
 import com.loohp.londontransporteta.common.objects.toStopIndexed
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
-import com.loohp.londontransporteta.common.utils.LocationPriority
 import com.loohp.londontransporteta.common.utils.RouteBranchStatus
 import com.loohp.londontransporteta.common.utils.currentInstant
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
@@ -198,10 +197,7 @@ import com.loohp.londontransporteta.compose.RestartEffect
 import com.loohp.londontransporteta.compose.PlatformModalBottomSheet
 import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.rememberPlatformModalBottomSheetState
-import com.loohp.londontransporteta.utils.checkLocationPermission
-import com.loohp.londontransporteta.utils.getGPSLocation
 import com.loohp.londontransporteta.utils.getLineColor
-import com.loohp.londontransporteta.utils.lastLocation
 import com.loohp.londontransporteta.utils.withRailContrast
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -600,8 +596,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     }
     val fareOrigin = startingStationId?.takeIf(fareStopIds::contains)
     val startingStation = index?.stations?.firstOrNull { fareOrigin in it.ids }
-    var allowedLocation by remember { mutableStateOf(false) }
-    var location by remember { mutableStateOf(lastLocation?.location) }
+    val location = rememberRailMapLocation(instance, isOnPage && appActive)
     var located by rememberSaveable { mutableStateOf(false) }
     val nearest = remember(index, location, instance) {
         location?.let { position ->
@@ -609,7 +604,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
             index?.stations.orEmpty().mapNotNull { item ->
                 item.ids.mapNotNull { stops[it]?.location?.distance(position) }.minOrNull()
                     ?.let { item to it }
-            }.minByOrNull { it.second }?.takeIf { it.second <= 5 }?.first
+            }.minByOrNull { it.second }?.first
         }
     }
     var showStation by remember { mutableStateOf(false) }
@@ -680,12 +675,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
         }
     }
     val markerRadius = if (isOnPage && (nearest != null || startingStation != null)) {
-        rememberInfiniteTransition(label = "Station marker").animateFloat(
-            initialValue = 10F,
-            targetValue = 14F,
-            animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
-            label = "Station marker radius"
-        )
+        rememberRailStationPulseRadius()
     } else null
 
     val delayPulse = if (isOnPage && !drawingStatus?.delayedSections.isNullOrEmpty()) {
@@ -794,15 +784,6 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
         }
     }
 
-    LaunchedEffect(isOnPage) {
-        if (isOnPage) checkLocationPermission(instance, askIfNotGranted = false) { allowedLocation = it }
-    }
-    LaunchedEffect(isOnPage, allowedLocation) {
-        while (isOnPage && allowedLocation) {
-            getGPSLocation(instance, LocationPriority.FASTER).await()?.location?.let { location = it }
-            delay(60_000)
-        }
-    }
     LaunchedEffect(nearest) {
         if (nearest != null && !located) {
             located = true
@@ -982,11 +963,11 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                         if (tile.status === status && tile.key.bounds.overlaps(visible)) tile.draw(this, delayPulse?.value ?: 1F)
                     }
                     fun marker(item: RailMapStation, color: Color) {
-                        val radius = ((markerRadius?.value ?: 12F) * 3F).dp.toPx() / scale
-                        drawCircle(color.copy(alpha = 0.3F), radius = radius, center = item.markerPosition)
-                        drawCircle(color, radius = radius, center = item.markerPosition, style = Stroke(3.dp.toPx() / scale))
+                        val radius = (markerRadius?.value ?: 36F).dp.toPx() / scale
+                        drawCircle(color.copy(alpha = RAIL_PULSE_FILL_ALPHA), radius = radius, center = item.markerPosition)
+                        drawCircle(color, radius = radius, center = item.markerPosition, style = Stroke(RAIL_PULSE_STROKE.dp.toPx() / scale))
                     }
-                    nearest?.takeUnless { it == startingStation }?.let { marker(it, Color(0xFF199FFF)) }
+                    nearest?.takeUnless { it == startingStation }?.let { marker(it, nearestRailStationColor) }
                     startingStation?.let { marker(it, Color(0xFF53FF19)) }
                     searchedStation?.takeUnless { it == startingStation || it == nearest }
                         ?.let { marker(it, Color(0xFF8242C1)) }

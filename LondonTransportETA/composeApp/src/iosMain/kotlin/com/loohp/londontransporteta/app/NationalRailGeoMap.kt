@@ -17,16 +17,18 @@ import com.loohp.londontransporteta.appcontext.isDarkMode
 import com.loohp.londontransporteta.common.objects.Coordinates
 import com.loohp.londontransporteta.common.shared.Shared
 import com.slapps.cupertino.toUIColor
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRect
+import platform.CoreGraphics.CGRectIntersectsRect
+import platform.CoreGraphics.CGRectMake
 import platform.MapKit.MKAnnotationProtocol
 import platform.MapKit.MKAnnotationView
-import platform.MapKit.MKFeatureVisibility.MKFeatureVisibilityAdaptive
-import platform.MapKit.MKFeatureVisibility.MKFeatureVisibilityHidden
 import platform.MapKit.MKMapCamera
 import platform.MapKit.MKMapView
 import platform.MapKit.MKMapViewDelegateProtocol
-import platform.MapKit.MKMarkerAnnotationView
 import platform.MapKit.MKOverlayLevelAboveRoads
 import platform.MapKit.MKOverlayProtocol
 import platform.MapKit.MKOverlayRenderer
@@ -39,9 +41,21 @@ import platform.MapKit.MKStandardMapConfiguration
 import platform.MapKit.addOverlays
 import platform.MapKit.overlays
 import platform.MapKit.removeOverlays
+import platform.QuartzCore.CABasicAnimation
+import platform.QuartzCore.CAMediaTimingFunction
+import platform.QuartzCore.CAShapeLayer
+import platform.QuartzCore.kCAMediaTimingFunctionLinear
+import platform.UIKit.UIBezierPath
 import platform.UIKit.UIColor
+import platform.UIKit.UIFont
+import platform.UIKit.UILabel
+import platform.UIKit.UIView
 import platform.UIKit.UIUserInterfaceStyle.UIUserInterfaceStyleDark
 import platform.UIKit.UIUserInterfaceStyle.UIUserInterfaceStyleLight
+import platform.UIKit.labelColor
+import platform.UIKit.setAccessibilityLabel
+import platform.UIKit.setIsAccessibilityElement
+import platform.UIKit.systemBackgroundColor
 import platform.darwin.NSObject
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -50,6 +64,7 @@ internal actual fun RailGeoBasemap(
     data: GeoRailMap,
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
+    nearest: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
     onStationSelected: (String) -> Unit
@@ -93,6 +108,9 @@ internal actual fun RailGeoBasemap(
         map.removeAnnotations(map.annotations.filterIsInstance<RailStationAnnotation>())
         map.addAnnotations(stations.map(::RailStationAnnotation))
     }
+    LaunchedEffect(map, nearest, visible) {
+        delegate.updateNearestStation(map, nearest?.board?.crs.takeIf { visible })
+    }
     LaunchedEffect(map, pan) {
         if (pan != null) {
             map.setCamera(
@@ -128,11 +146,91 @@ private class RailStationAnnotation(val station: GeoRailStation) : MKPointAnnota
     }
 }
 
+private class RailStationAnnotationView(station: RailStationAnnotation, reuseIdentifier: String) :
+    MKAnnotationView(station, reuseIdentifier) {
+    private var pulse: CAShapeLayer? = null
+    private val marker = UIView(frame = CGRectMake(6.0, 6.0, 12.0, 12.0)).apply {
+        backgroundColor = UIColor.whiteColor
+        layer.cornerRadius = 6.0
+        layer.borderWidth = 2.0
+        layer.borderColor = UIColor.colorWithRed(40.0 / 255, 49.0 / 255, 60.0 / 255, 1.0).CGColor
+        userInteractionEnabled = false
+    }
+    val label = UILabel().apply {
+        font = UIFont.systemFontOfSize(12.0)
+        textColor = UIColor.labelColor
+        backgroundColor = UIColor.systemBackgroundColor.colorWithAlphaComponent(0.85)
+        hidden = true
+        userInteractionEnabled = false
+    }
+
+    init {
+        setFrame(CGRectMake(0.0, 0.0, 24.0, 24.0))
+        clipsToBounds = false
+        setIsAccessibilityElement(true)
+        addSubview(marker)
+        addSubview(label)
+    }
+
+    fun bind(station: RailStationAnnotation) {
+        annotation = station
+        setAccessibilityLabel(station.station.board.name)
+        label.text = station.station.board.name
+        label.sizeToFit()
+        label.setFrame(label.frame.useContents { CGRectMake(22.0, 12.0 - size.height / 2, size.width, size.height) })
+        label.hidden = true
+    }
+
+    fun showNearestPulse(show: Boolean) {
+        if (show == (pulse != null)) return
+        if (!show) {
+            pulse?.removeFromSuperlayer()
+            pulse = null
+            return
+        }
+        val radius = (RAIL_PULSE_MIN_RADIUS + RAIL_PULSE_MAX_RADIUS) / 2.0
+        val diameter = radius * 2
+        pulse = CAShapeLayer().apply {
+            frame = CGRectMake(12.0 - radius, 12.0 - radius, diameter, diameter)
+            path = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(0.0, 0.0, diameter, diameter)).CGPath
+            fillColor = nearestRailStationColor.copy(alpha = RAIL_PULSE_FILL_ALPHA).toUIColor().CGColor
+            strokeColor = nearestRailStationColor.toUIColor().CGColor
+            lineWidth = RAIL_PULSE_STROKE.toDouble()
+            this@RailStationAnnotationView.layer.insertSublayer(this, atIndex = 0U)
+            addAnimation(CABasicAnimation.animationWithKeyPath("transform.scale").apply {
+                fromValue = RAIL_PULSE_MIN_RADIUS / radius
+                toValue = RAIL_PULSE_MAX_RADIUS / radius
+                duration = RAIL_PULSE_DURATION_MS / 1000.0
+                timingFunction = CAMediaTimingFunction.functionWithName(kCAMediaTimingFunctionLinear)
+                autoreverses = true
+                repeatCount = Float.POSITIVE_INFINITY
+            }, forKey = "nearestStationPulse")
+        }
+    }
+
+    fun markerBounds(map: MKMapView) = convertRect(marker.frame, toView = map)
+
+    fun labelBounds(map: MKMapView) = convertRect(label.frame, toView = map)
+}
+
+
 private data class RailStroke(val color: UIColor, val width: Double)
 
 private class RailStationMapDelegate(private val onStationSelected: (String) -> Unit) :
     NSObject(), MKMapViewDelegateProtocol {
     val styles = mutableMapOf<MKPolyline, RailStroke>()
+    private var nearestStation: String? = null
+
+    fun updateNearestStation(map: MKMapView, station: String?) {
+        val previous = nearestStation
+        nearestStation = station
+        for (annotation in map.annotations.filterIsInstance<RailStationAnnotation>()) {
+            val crs = annotation.station.board.crs
+            if (crs == previous || crs == station) {
+                (map.viewForAnnotation(annotation) as? RailStationAnnotationView)?.showNearestPulse(crs == station)
+            }
+        }
+    }
 
     override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
         val line = rendererForOverlay as? MKPolyline ?: return MKOverlayRenderer(rendererForOverlay)
@@ -147,19 +245,34 @@ private class RailStationMapDelegate(private val onStationSelected: (String) -> 
     override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
         val station = viewForAnnotation as? RailStationAnnotation ?: return null
         val reuseIdentifier = "NationalRailStation"
-        val marker = mapView.dequeueReusableAnnotationViewWithIdentifier(reuseIdentifier) as? MKMarkerAnnotationView
-            ?: MKMarkerAnnotationView(station, reuseIdentifier)
-        marker.annotation = station
-        marker.markerTintColor = UIColor.darkGrayColor
-        marker.titleVisibility = railTitleVisibility(mapView)
-        marker.subtitleVisibility = MKFeatureVisibilityHidden
+        val marker = mapView.dequeueReusableAnnotationViewWithIdentifier(reuseIdentifier) as? RailStationAnnotationView
+            ?: RailStationAnnotationView(station, reuseIdentifier)
+        marker.bind(station)
+        marker.showNearestPulse(station.station.board.crs == nearestStation)
         return marker
     }
 
+    override fun mapView(mapView: MKMapView, didAddAnnotationViews: List<*>) {
+        updateStationLabels(mapView)
+    }
+
     override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {
-        val visibility = railTitleVisibility(mapView)
-        for (annotation in mapView.annotations.filterIsInstance<RailStationAnnotation>()) {
-            (mapView.viewForAnnotation(annotation) as? MKMarkerAnnotationView)?.titleVisibility = visibility
+        updateStationLabels(mapView)
+    }
+
+    private fun updateStationLabels(map: MKMapView) {
+        val markers = map.annotations.filterIsInstance<RailStationAnnotation>()
+            .mapNotNull { map.viewForAnnotation(it) as? RailStationAnnotationView }
+        if (map.zoom < 11.5) {
+            markers.forEach { it.label.hidden = true }
+            return
+        }
+        val occupied = markers.mapTo(mutableListOf<CValue<CGRect>>()) { it.markerBounds(map) }
+        for (marker in markers) {
+            val bounds = marker.labelBounds(map)
+            val visible = CGRectIntersectsRect(map.bounds, bounds) && occupied.none { CGRectIntersectsRect(it, bounds) }
+            marker.label.hidden = !visible
+            if (visible) occupied.add(bounds)
         }
     }
 
@@ -168,7 +281,4 @@ private class RailStationMapDelegate(private val onStationSelected: (String) -> 
         mapView.deselectAnnotation(station, animated = false)
         onStationSelected(station.station.board.crs)
     }
-
-    private fun railTitleVisibility(map: MKMapView) =
-        if (map.zoom >= 11.5) MKFeatureVisibilityAdaptive else MKFeatureVisibilityHidden
 }

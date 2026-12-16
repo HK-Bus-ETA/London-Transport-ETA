@@ -97,7 +97,8 @@ internal data class NationalRailMapStation(
     val stepFreeCategory: String? = null,
     val corridorGrouping: Boolean = false,
     val oysterPayAsYouGo: Boolean? = null,
-    val contactlessPayAsYouGo: Boolean? = null
+    val contactlessPayAsYouGo: Boolean? = null,
+    val directionOrder: List<String> = emptyList()
 ) {
     fun withPayAsYouGoFallback(stored: NationalRailMapStation?): NationalRailMapStation {
         if (stored == null || (stored.oysterPayAsYouGo == null && stored.contactlessPayAsYouGo == null)) return this
@@ -221,7 +222,7 @@ internal fun NationalRailStationDepartures(
     val directions = remember(services, station, showAll) {
         if (showAll && services.isNotEmpty()) mapOf(ALL_DEPARTURES to services) else services.groupBy { it.direction(station) }
     }
-    val displayOrder = listOf(CENTRAL_DIRECTION) + station.directions.values.distinct() +
+    val displayOrder = listOf(CENTRAL_DIRECTION) + station.directionOrder + station.directions.values +
         listOf("Departures", AWAY_DIRECTION, OTHER_DIRECTION)
     val visibleDirections = when {
         showAll -> listOf(ALL_DEPARTURES)

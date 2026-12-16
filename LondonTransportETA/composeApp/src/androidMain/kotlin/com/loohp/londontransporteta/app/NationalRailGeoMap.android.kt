@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as BitmapCanvas
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -14,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,6 +50,7 @@ internal actual fun RailGeoBasemap(
     data: GeoRailMap,
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
+    nearest: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
     onStationSelected: (String) -> Unit
@@ -166,6 +170,15 @@ internal actual fun RailGeoBasemap(
                         )
                     }
                 }
+            }
+        }
+        if (visible && mapLoaded && nearest != null) {
+            val radius = rememberRailStationPulseRadius()
+            Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                val point = camera.projection?.toScreenLocation(nearest.position) ?: return@Canvas
+                val center = Offset(point.x.toFloat(), point.y.toFloat())
+                drawCircle(nearestRailStationColor.copy(alpha = RAIL_PULSE_FILL_ALPHA), radius.value.dp.toPx(), center)
+                drawCircle(nearestRailStationColor, radius.value.dp.toPx(), center, style = Stroke(RAIL_PULSE_STROKE.dp.toPx()))
             }
         }
     }

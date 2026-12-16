@@ -18,6 +18,9 @@ import com.loohp.londontransporteta.compose.platformBackgroundColor
 @JsFun(DRAW_NATIONAL_RAIL_LEAFLET)
 private external fun drawNationalRail(map: JsAny, features: String, onSelect: (String) -> Unit)
 
+@JsFun(SET_NEAREST_RAIL_LEAFLET)
+private external fun updateNearestRailStation(map: JsAny, lat: Double, lng: Double)
+
 @JsFun("(map, lat, lng) => map.flyTo([lat, lng], Math.max(14, map.getZoom()), {duration: 0.5})")
 private external fun panNationalRail(map: JsAny, lat: Double, lng: Double)
 
@@ -26,6 +29,7 @@ internal actual fun RailGeoBasemap(
     data: GeoRailMap,
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
+    nearest: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
     onStationSelected: (String) -> Unit
@@ -41,6 +45,10 @@ internal actual fun RailGeoBasemap(
     LaunchedEffect(map, dark, background) { map.reloadTiles(dark, background) }
     LaunchedEffect(map, features) {
         drawNationalRail(map.map, features) { selected.value(it) }
+    }
+    LaunchedEffect(map, nearest, visible, shouldHide) {
+        val station = nearest.takeIf { visible && !shouldHide }
+        updateNearestRailStation(map.map, station?.lat ?: Double.NaN, station?.lng ?: Double.NaN)
     }
     LaunchedEffect(map, visible, shouldHide) {
         map.setRailVisible(visible && !shouldHide)

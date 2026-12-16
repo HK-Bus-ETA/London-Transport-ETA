@@ -1,5 +1,11 @@
 package com.loohp.londontransporteta.app
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +58,7 @@ import com.loohp.londontransporteta.common.objects.Coordinates
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
+import com.loohp.londontransporteta.common.utils.LocationPriority
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.compose.PauseEffect
 import com.loohp.londontransporteta.compose.PlatformAlertDialog
@@ -64,8 +71,12 @@ import com.loohp.londontransporteta.compose.RestartEffect
 import com.loohp.londontransporteta.compose.Search
 import com.loohp.londontransporteta.compose.plainTooltip
 import com.loohp.londontransporteta.compose.rememberPlatformModalBottomSheetState
+import com.loohp.londontransporteta.utils.checkLocationPermission
 import com.loohp.londontransporteta.utils.dp
+import com.loohp.londontransporteta.utils.getGPSLocation
+import com.loohp.londontransporteta.utils.lastLocation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import londontransporteta.composeapp.generated.resources.Res
@@ -108,11 +119,44 @@ internal data class GeoRailStation(
 
 internal data class RailMapPan(val sequence: Int, val station: GeoRailStation)
 
+private const val NEAREST_STATION_COLOR_HEX = 0x199FFF
+internal val nearestRailStationColor = Color(0xFF000000 or NEAREST_STATION_COLOR_HEX.toLong())
+internal const val RAIL_PULSE_MIN_RADIUS = 30
+internal const val RAIL_PULSE_MAX_RADIUS = 42
+internal const val RAIL_PULSE_DURATION_MS = 1000
+internal const val RAIL_PULSE_STROKE = 3
+internal const val RAIL_PULSE_FILL_ALPHA = 0.3F
+
+@Composable
+internal fun rememberRailStationPulseRadius() = rememberInfiniteTransition(label = "Station marker").animateFloat(
+    initialValue = RAIL_PULSE_MIN_RADIUS.toFloat(),
+    targetValue = RAIL_PULSE_MAX_RADIUS.toFloat(),
+    animationSpec = infiniteRepeatable(tween(RAIL_PULSE_DURATION_MS, easing = LinearEasing), RepeatMode.Reverse),
+    label = "Station marker radius"
+)
+
+@Composable
+internal fun rememberRailMapLocation(instance: AppActiveContext, active: Boolean): Coordinates? {
+    var location by remember { mutableStateOf(lastLocation?.location) }
+    var allowed by remember { mutableStateOf(false) }
+    LaunchedEffect(instance, active) {
+        if (active) checkLocationPermission(instance, askIfNotGranted = false) { allowed = it }
+    }
+    LaunchedEffect(instance, active, allowed) {
+        while (active && allowed) {
+            getGPSLocation(instance, LocationPriority.FASTER).await()?.location?.let { location = it }
+            delay(60_000)
+        }
+    }
+    return location
+}
+
 @Composable
 internal expect fun RailGeoBasemap(
     data: GeoRailMap,
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
+    nearest: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
     onStationSelected: (String) -> Unit
@@ -206,10 +250,21 @@ private fun NationalRailGeoMap(instance: AppActiveContext, isOnPage: Boolean) {
         }.sortedWith(compareByDescending<GeoRailStation> { it.board.crs == searchStation }
             .thenByDescending { it.operators.count(visibleOperators::contains) })
     }
+    val deviceLocation = rememberRailMapLocation(instance, isOnPage && appActive)
+    val location = if (composePlatform is ComposePlatform.DesktopPlatform) {
+        Shared.lastNearbyLocation?.let { Coordinates(it.lat, it.lng) }
+    } else deviceLocation
+    val nearest = remember(location, visibleStations, visibleOperators) {
+        location?.let { position ->
+            visibleStations.asSequence()
+                .filter { it.operators.any(visibleOperators::contains) }
+                .minByOrNull { Coordinates(it.lat, it.lng).distance(position) }
+        }
+    }
     val station = visibleStations.firstOrNull { it.board.crs == selectedStation }
     val mapVisible = isOnPage && !showOperators && !showSearch && station == null
     val map: @Composable () -> Unit = {
-        RailGeoBasemap(mapData, visibleOperators, visibleStations, pan, mapVisible) { selectedStation = it }
+        RailGeoBasemap(mapData, visibleOperators, visibleStations, nearest.takeIf { appActive }, pan, mapVisible) { selectedStation = it }
     }
     val controls: @Composable (Modifier) -> Unit = { modifier ->
         Row(
@@ -542,5 +597,29 @@ internal const val DRAW_NATIONAL_RAIL_LEAFLET = """
         return {marker, name};
     });
     rail.updateLabels();
+}
+"""
+
+internal const val SET_NEAREST_RAIL_LEAFLET = """
+(map, lat, lng) => {
+    if (map.nearestRailPulse) {
+        map.nearestRailPulse.remove();
+        map.nearestRailPulse = null;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const color = '#199fff';
+    const icon = L.divIcon({
+        className: 'national-rail-nearest-station',
+        iconSize: [90, 90],
+        iconAnchor: [45, 45],
+        html: '<svg viewBox="0 0 90 90" width="90" height="90" aria-hidden="true">' +
+            '<circle cx="45" cy="45" r="$RAIL_PULSE_MIN_RADIUS" fill="' + color +
+            '" stroke="' + color + '" fill-opacity="$RAIL_PULSE_FILL_ALPHA" stroke-width="$RAIL_PULSE_STROKE">' +
+            '<animate attributeName="r" values="$RAIL_PULSE_MIN_RADIUS;$RAIL_PULSE_MAX_RADIUS;$RAIL_PULSE_MIN_RADIUS"' +
+            ' dur="2s" repeatCount="indefinite"/></circle></svg>'
+    });
+    map.nearestRailPulse = L.marker([lat, lng], {
+        icon, interactive: false, keyboard: false
+    }).addTo(map);
 }
 """

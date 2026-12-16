@@ -32,6 +32,7 @@ internal actual fun RailGeoBasemap(
     data: GeoRailMap,
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
+    nearest: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
     onStationSelected: (String) -> Unit
@@ -73,6 +74,14 @@ internal actual fun RailGeoBasemap(
                     ($DRAW_NATIONAL_RAIL_LEAFLET)(map, ${Json.encodeToString(features)},
                         code => window.kmpJsBridge.callNative("SelectRailStation", code, null));
                 """.trimIndent())
+            }
+        }
+        LaunchedEffect(state.loadingState, nearest, visible, shouldHide) {
+            if (state.loadingState == LoadingState.Finished) {
+                val station = nearest.takeIf { visible && !shouldHide }
+                navigator.evaluateJavaScript(
+                    "($SET_NEAREST_RAIL_LEAFLET)(map, ${station?.lat ?: "NaN"}, ${station?.lng ?: "NaN"});"
+                )
             }
         }
         LaunchedEffect(state.loadingState, pan, visible) {
