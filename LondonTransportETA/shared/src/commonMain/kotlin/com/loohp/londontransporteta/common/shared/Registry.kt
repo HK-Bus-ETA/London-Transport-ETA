@@ -42,6 +42,7 @@ import com.loohp.londontransporteta.common.objects.FavouriteStop
 import com.loohp.londontransporteta.common.objects.LocalizedText
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.Preferences
+import com.loohp.londontransporteta.common.objects.RailMapPreferences
 import com.loohp.londontransporteta.common.objects.QueryTask
 import com.loohp.londontransporteta.common.objects.RadiusCenterPosition
 import com.loohp.londontransporteta.common.objects.Route
@@ -347,6 +348,7 @@ class Registry {
         Shared.lastNearbyLocation = PREFERENCES!!.lastNearbyLocation
         Shared.disableNavBarQuickActions = PREFERENCES!!.disableNavBarQuickActions
         Shared.useExperimentalData.value = PREFERENCES!!.useExperimentalData
+        Shared.railMapPreferences.value = PREFERENCES!!.railMap ?: RailMapPreferences()
         Shared.updateFavoriteStops {
             if (it.value != PREFERENCES!!.favouriteStops) {
                 it.value = PREFERENCES!!.favouriteStops.toImmutableList()
@@ -419,7 +421,9 @@ class Registry {
 
     fun exportPreference(): JsonObject {
         preferenceWriteLock.withLock {
-            return PREFERENCES!!.serialize()
+            val preferences = PREFERENCES!!.serialize()
+            return if ("railMap" in preferences) preferences
+            else JsonObject(preferences + ("railMap" to RailMapPreferences().serialize()))
         }
     }
 
@@ -515,6 +519,15 @@ class Registry {
     fun setDisableNavBarQuickActions(disableNavBarQuickActions: Boolean, context: AppContext) {
         Shared.disableNavBarQuickActions = disableNavBarQuickActions
         PREFERENCES!!.disableNavBarQuickActions = disableNavBarQuickActions
+        savePreferences(context)
+    }
+
+    fun updateRailMapPreferences(context: AppContext, update: (RailMapPreferences) -> RailMapPreferences) {
+        val preferences = PREFERENCES ?: return
+        val updated = update(preferences.railMap ?: RailMapPreferences())
+        if (updated == preferences.railMap) return
+        preferences.railMap = updated
+        Shared.railMapPreferences.value = updated
         savePreferences(context)
     }
 
@@ -692,6 +705,7 @@ class Registry {
         Shared.showRouteMap = PREFERENCES!!.showRouteMap
         Shared.disableNavBarQuickActions = PREFERENCES!!.disableNavBarQuickActions
         Shared.useExperimentalData.value = PREFERENCES!!.useExperimentalData
+        Shared.railMapPreferences.value = PREFERENCES!!.railMap ?: RailMapPreferences()
         Shared.updateFavoriteStops {
             it.value = PREFERENCES!!.favouriteStops.toImmutableList()
         }

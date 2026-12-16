@@ -269,6 +269,8 @@ external class WebMap(
     val map: JsAny
     fun getMapElementId(): String
     fun setUseSizeToggleContainer(useSizeToggle: Boolean, sizeToggleIsLarge: Boolean)
+    fun enableNationalRail()
+    fun setRailVisible(visible: Boolean)
     fun reloadTiles(darkMode: Boolean, backgroundColor: Int)
     fun remove()
     fun setMapPosition(x: Float, y: Float, width: Float, height: Float)

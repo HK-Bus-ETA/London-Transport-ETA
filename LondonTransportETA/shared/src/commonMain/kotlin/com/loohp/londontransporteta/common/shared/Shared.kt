@@ -42,6 +42,7 @@ import com.loohp.londontransporteta.common.objects.FavouriteStopMode
 import com.loohp.londontransporteta.common.objects.LastLookupRoute
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.RadiusCenterPosition
+import com.loohp.londontransporteta.common.objects.RailMapPreferences
 import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.objects.RouteListType
 import com.loohp.londontransporteta.common.objects.RouteSearchResultEntry
@@ -243,6 +244,7 @@ object Shared {
     var lastNearbyLocation: RadiusCenterPosition? = null
     var disableNavBarQuickActions = false
     val useExperimentalData = MutableStateFlow(false).wrap()
+    val railMapPreferences = MutableStateFlow(RailMapPreferences()).wrap()
     var disableBoldDest = false
     val useMetropolitanFont = MutableStateFlow(true).wrap()
     var receiveAlerts = false

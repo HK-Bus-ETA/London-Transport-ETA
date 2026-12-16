@@ -33,6 +33,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -48,7 +49,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +67,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Atm
 import androidx.compose.material.icons.outlined.BabyChangingStation
 import androidx.compose.material.icons.outlined.ConfirmationNumber
@@ -79,7 +83,11 @@ import androidx.compose.material.icons.outlined.Wc
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.zIndex
 import coil3.size.Size as CoilSize
@@ -183,6 +191,8 @@ import com.loohp.londontransporteta.common.utils.currentLocalDateTime
 import com.loohp.londontransporteta.common.utils.parseInstant
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.compose.PlatformFloatingActionButton
+import com.loohp.londontransporteta.compose.Search
+import com.loohp.londontransporteta.compose.plainTooltip
 import com.loohp.londontransporteta.compose.PauseEffect
 import com.loohp.londontransporteta.compose.RestartEffect
 import com.loohp.londontransporteta.compose.PlatformModalBottomSheet
@@ -603,6 +613,28 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
         }
     }
     var showStation by remember { mutableStateOf(false) }
+    val mapPreferences by Shared.railMapPreferences.collectAsStateMultiplatform()
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var searchedStationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val searchEntries = remember(index, instance, nationalRailStations) {
+        val mapIndex = index ?: return@remember emptyList()
+        val stops = Registry.getInstance(instance).getStopList()
+        val linesByStop = mapIndex.edges.flatMap { listOf(it.a to it.line, it.b to it.line) }
+            .groupBy({ it.first }, { it.second })
+        mapIndex.stations.mapNotNull { mappedStation ->
+            val boards = nationalRailStations.at(mappedStation.ids)
+            val names = (mappedStation.ids.mapNotNull { stops[it]?.name?.en } + boards.map { it.name })
+                .distinct()
+            val name = names.firstOrNull() ?: return@mapNotNull null
+            val id = mappedStation.ids.sorted().joinToString("|")
+            val detail = mappedStation.ids.flatMap { linesByStop[it].orEmpty() }.distinct()
+                .map { Operator.valueOf(it).displayName }.joinToString(" · ").ifEmpty { null }
+            RailStationSearchEntry(id, name, detail, names.drop(1) + boards.map { it.crs }, mappedStation)
+        }.distinctBy { it.id }
+    }
+    val searchedStation = remember(searchEntries, searchedStationId) {
+        searchEntries.firstOrNull { it.id == searchedStationId }?.station
+    }
     var hovering by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     var noticeLine by remember { mutableStateOf<String?>(null) }
@@ -919,6 +951,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                         },
                         onTap = { tap ->
                             stationAt(tap)?.let { selected ->
+                                searchedStationId = null
                                 station = selected
                                 showStation = true
                             }
@@ -955,9 +988,11 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                     }
                     nearest?.takeUnless { it == startingStation }?.let { marker(it, Color(0xFF199FFF)) }
                     startingStation?.let { marker(it, Color(0xFF53FF19)) }
+                    searchedStation?.takeUnless { it == startingStation || it == nearest }
+                        ?.let { marker(it, Color(0xFF8242C1)) }
                 }
             }
-            PlatformFloatingActionButton(
+            Row(
                 modifier = Modifier.align(Alignment.BottomEnd)
                     .onSizeChanged { size ->
                         bottomClearance = size.height.toFloat()
@@ -965,27 +1000,64 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                             pan = constrainPan(pan, viewport, zoom, bottomClearance)
                         }
                     }
-                    .padding(10.dp),
-                onClick = { noticeLine = null; noticeOutsideHours = false; showNotices = true }
+                    .padding(10.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column {
-                        Text("Service status", style = MaterialTheme.typography.titleMedium)
-                        Text(when {
-                            liveFailed && status == null && !hasNightService -> "Status unavailable"
-                            status == null && !hasNightService -> "Updating"
-                            else -> railMapServiceLabel(hasNightService, allOutsideHours, activeNotices.isNotEmpty())
-                        })
+                if (searchEntries.isNotEmpty()) {
+                    PlatformFloatingActionButton(
+                        modifier = Modifier.fillMaxHeight().plainTooltip("Search stations"),
+                        onClick = { showSearch = true }
+                    ) {
+                        PlatformIcon(PlatformIcons.Outlined.Search, contentDescription = "Search stations")
                     }
-                    val colours = activeNotices.keys.takeUnless { allOutsideHours }.orEmpty().mapNotNull { id ->
-                        Operator.valueOf(id).takeIf { it.isRail }?.let { Color(it.color) }
-                    }
-                    if (colours.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        for (pair in colours.take(8).chunked(2)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                pair.forEach { Box(Modifier.size(9.dp).clip(CircleShape).background(it)) }
+                }
+                PlatformFloatingActionButton(
+                    onClick = { noticeLine = null; noticeOutsideHours = false; showNotices = true }
+                ) {
+                    Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column {
+                            Text("Service status", style = MaterialTheme.typography.titleMedium)
+                            Text(when {
+                                liveFailed && status == null && !hasNightService -> "Status unavailable"
+                                status == null && !hasNightService -> "Updating"
+                                else -> railMapServiceLabel(hasNightService, allOutsideHours, activeNotices.isNotEmpty())
+                            })
+                        }
+                        val colours = activeNotices.keys.takeUnless { allOutsideHours }.orEmpty().mapNotNull { id ->
+                            Operator.valueOf(id).takeIf { it.isRail }?.let { Color(it.color) }
+                        }
+                        if (colours.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (pair in colours.take(8).chunked(2)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    pair.forEach { Box(Modifier.size(9.dp).clip(CircleShape).background(it)) }
+                                }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    if (isOnPage && showSearch) {
+        RailStationSearchDialog(searchEntries, mapPreferences.recentTubeStations, "Station name", dismiss = { showSearch = false }) { result ->
+            Registry.getInstance(instance).updateRailMapPreferences(instance) { current ->
+                current.copy(recentTubeStations = current.recentTubeStations.withRecentRailStation(result.id))
+            }
+            showSearch = false
+            searchedStationId = result.id
+            zoomAnimation?.cancel()
+            val fit = fitScale(viewport)
+            if (fit > 0F) {
+                val fromZoom = zoom
+                val fromPan = pan
+                val targetZoom = maxOf(zoom, maxOf(viewport.width / CENTRAL_LONDON_WIDTH, viewport.height / CENTRAL_LONDON_HEIGHT) / fit)
+                    .coerceAtMost(15F)
+                val targetPan = (mapCentre - result.station.markerPosition) * (fit * targetZoom)
+                zoomTarget = targetZoom
+                zoomAnimation = zoomScope.launch {
+                    animate(0F, 1F, animationSpec = tween(350, easing = LinearOutSlowInEasing)) { fraction, _ ->
+                        zoom = fromZoom + (targetZoom - fromZoom) * fraction
+                        pan = constrainPan(fromPan + (targetPan - fromPan) * fraction, viewport, zoom, bottomClearance)
                     }
                 }
             }
@@ -1858,13 +1930,33 @@ private fun RailMapDepartures(
 
 
 @Composable
-internal fun RailMapDepartureHeading(title: String, modifier: Modifier = Modifier) {
+internal fun RailMapDepartureHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = true,
+    onToggle: (() -> Unit)? = null
+) {
     ElevatedCard(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp)) {
-        PlatformText(
-            text = title,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),
-            fontSize = 18.sp
-        )
+        val toggleModifier = if (onToggle == null) Modifier else Modifier
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+        Row(
+            modifier = Modifier.fillMaxWidth().then(toggleModifier).padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PlatformText(text = title, modifier = Modifier.weight(1F), fontSize = 18.sp)
+            if (onToggle != null) {
+                val arrowRotation by animateFloatAsState(
+                    targetValue = if (expanded) 180F else 0F,
+                    animationSpec = tween(250)
+                )
+                PlatformIcon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 4.dp).size(20.dp).rotate(arrowRotation)
+                )
+            }
+        }
         HorizontalDivider()
     }
 }

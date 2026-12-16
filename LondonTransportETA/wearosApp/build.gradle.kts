@@ -64,7 +64,7 @@ android {
         manifestPlaceholders["londonAllowCleartext"] = "false"
         minSdk = 30
         targetSdk = 36
-        versionCode = 48
+        versionCode = 50
         versionName = "1.0.1"
         vectorDrawables {
             useSupportLibrary = true

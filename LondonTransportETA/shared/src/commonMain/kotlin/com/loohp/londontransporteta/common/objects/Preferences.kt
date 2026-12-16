@@ -45,6 +45,33 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+data class RailMapPreferences(
+    val recentTubeStations: List<String> = emptyList(),
+    val recentNationalRailStations: List<String> = emptyList(),
+    val hiddenNationalRailOperators: Set<String> = emptySet()
+) : JSONSerializable {
+
+    companion object {
+        fun deserialize(json: JsonObject): RailMapPreferences {
+            fun names(key: String): List<String> = json.optJsonArray(key).orEmpty().mapNotNull {
+                (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+            }.filter(String::isNotBlank).distinct()
+
+            return RailMapPreferences(
+                recentTubeStations = names("recentTubeStations"),
+                recentNationalRailStations = names("recentNationalRailStations"),
+                hiddenNationalRailOperators = names("hiddenNationalRailOperators").toSet()
+            )
+        }
+    }
+
+    override fun serialize(): JsonObject = buildJsonObject {
+        put("recentTubeStations", recentTubeStations.toJsonArray())
+        put("recentNationalRailStations", recentNationalRailStations.toJsonArray())
+        put("hiddenNationalRailOperators", hiddenNationalRailOperators.sorted().toJsonArray())
+    }
+}
+
 class Preferences(
     var referenceChecksum: String,
     var lastSaved: Long,
@@ -67,7 +94,8 @@ class Preferences(
     val favouriteRouteStops: ConcurrentMutableList<FavouriteRouteGroup>,
     val lastLookupRoutes: ConcurrentMutableList<LastLookupRoute>,
     val etaTileConfigurations: ConcurrentMutableMap<Int, List<Int>>,
-    val routeSortModePreference: ConcurrentMutableMap<RouteListType, RouteSortPreference>
+    val routeSortModePreference: ConcurrentMutableMap<RouteListType, RouteSortPreference>,
+    var railMap: RailMapPreferences? = null
 ) : JSONSerializable {
 
     companion object {
@@ -106,7 +134,8 @@ class Preferences(
             val lastLookupRoutes = ConcurrentMutableList<LastLookupRoute>().apply { addAll(json.optJsonArray("lastLookupRoutes")!!.mapToMutableList { if (it is JsonObject) (if (it.containsKey("routeKey")) LastLookupRoute.deserialize(it) else null) else LastLookupRoute.fromLegacy(it.jsonPrimitive.content) }.filterNotNull()) }
             val etaTileConfigurations = ConcurrentMutableMap<Int, List<Int>>().apply { if (json.contains("etaTileConfigurations")) putAll(json.optJsonObject("etaTileConfigurations")!!.mapToMutableMap<Int, List<Int>>({ it.toInt() }) { it.jsonArray.mapToMutableList { e -> e.jsonPrimitive.int } }) }
             val routeSortModePreference = ConcurrentMutableMap<RouteListType, RouteSortPreference>().apply { if (json.contains("routeSortModePreference")) putAll(json.optJsonObject("routeSortModePreference")!!.mapToMutableMap({ RouteListType.valueOf(it) }, { if (it is JsonPrimitive) RouteSortPreference.fromLegacy(it) else RouteSortPreference.deserialize(it.jsonObject) })) }
-            return Preferences(referenceChecksum, lastSaved, language, etaDisplayMode, theme, color, viewFavTab, disableMarquee, disableBoldDest, useMetropolitanFont, receiveAlerts, historyEnabled, showRouteMap, downloadSplash, lastNearbyLocation, disableNavBarQuickActions, useExperimentalData, favouriteStops, favouriteRouteStops, lastLookupRoutes, etaTileConfigurations, routeSortModePreference)
+            val railMap = json.optJsonObject("railMap")?.let(RailMapPreferences::deserialize)
+            return Preferences(referenceChecksum, lastSaved, language, etaDisplayMode, theme, color, viewFavTab, disableMarquee, disableBoldDest, useMetropolitanFont, receiveAlerts, historyEnabled, showRouteMap, downloadSplash, lastNearbyLocation, disableNavBarQuickActions, useExperimentalData, favouriteStops, favouriteRouteStops, lastLookupRoutes, etaTileConfigurations, routeSortModePreference, railMap)
         }
 
         fun createDefault(): Preferences {
@@ -156,6 +185,7 @@ class Preferences(
             this.lastNearbyLocation = preferences.lastNearbyLocation
             this.disableNavBarQuickActions = preferences.disableNavBarQuickActions
             this.useExperimentalData = preferences.useExperimentalData
+            preferences.railMap?.let { this.railMap = it }
             this.favouriteStops.apply { clear(); addAll(preferences.favouriteStops) }
             this.favouriteRouteStops.apply { clear(); addAll(preferences.favouriteRouteStops) }
             this.lastLookupRoutes.apply { clear(); addAll(preferences.lastLookupRoutes) }
@@ -185,6 +215,7 @@ class Preferences(
             lastNearbyLocation?.apply { put("lastNearbyLocation", serialize()) }
             put("disableNavBarQuickActions", disableNavBarQuickActions)
             put("useExperimentalData", useExperimentalData)
+            railMap?.let { put("railMap", it.serialize()) }
             favouriteStops.synchronize { put("favouriteStops", favouriteStops.toJsonArray()) }
             favouriteRouteStops.synchronize { put("favouriteRouteStops", favouriteRouteStops.toJsonArray()) }
             lastLookupRoutes.synchronize { put("lastLookupRoutes", lastLookupRoutes.toJsonArray()) }
@@ -214,6 +245,7 @@ class Preferences(
         if (lastNearbyLocation != other.lastNearbyLocation) return false
         if (disableNavBarQuickActions != other.disableNavBarQuickActions) return false
         if (useExperimentalData != other.useExperimentalData) return false
+        if (railMap != other.railMap) return false
         if (favouriteStops != other.favouriteStops) return false
         if (favouriteRouteStops != other.favouriteRouteStops) return false
         if (lastLookupRoutes != other.lastLookupRoutes) return false
@@ -239,6 +271,7 @@ class Preferences(
         result = 31 * result + lastNearbyLocation.hashCode()
         result = 31 * result + disableNavBarQuickActions.hashCode()
         result = 31 * result + useExperimentalData.hashCode()
+        result = 31 * result + railMap.hashCode()
         result = 31 * result + favouriteStops.hashCode()
         result = 31 * result + favouriteRouteStops.hashCode()
         result = 31 * result + lastLookupRoutes.hashCode()

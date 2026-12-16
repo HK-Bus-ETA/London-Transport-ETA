@@ -116,6 +116,17 @@ class WebMap {
         }
     }
 
+    enableNationalRail() {
+        this.nationalRailMode = true;
+        this.tileUrlControlContainer.style.display = "none";
+        this.map.setView([51.511, -0.124], 10);
+    }
+
+    setRailVisible(visible) {
+        this.mapElement.style.display = visible ? "" : "none";
+        if (visible) this.map.invalidateSize({ pan: false });
+    }
+
     reloadTiles(darkMode, backgroundColor) {
         this.lastTileDarkMode = darkMode;
         this.lastTileBackgroundColor = backgroundColor;
@@ -128,9 +139,13 @@ class WebMap {
         const alphaCss = alpha / 255;
         this.mapElement.style.backgroundColor = "rgba(" + red + ", " + green + ", " + blue + ", " + alphaCss + ")";
 
-        const customTileUrl = this.tileUrlOverride.length > 0;
+        const customTileUrl = !this.nationalRailMode && this.tileUrlOverride.length > 0;
         const defaultTileUrl = darkMode ? 'https://cartodb-basemaps-{s}.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png?key=cb1_2hza_1_5548584f4b723493af41eb95' : 'https://cartodb-basemaps-{s}.global.ssl.fastly.net/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_2hza_1_5548584f4b723493af41eb95';
-        L.tileLayer(this.tileUrlOverride || defaultTileUrl, {
+        const railTiles = darkMode ? 'dark_nolabels' : 'light_nolabels';
+        const tileUrl = this.nationalRailMode
+            ? 'https://cartodb-basemaps-{s}.global.ssl.fastly.net/' + railTiles + '/{z}/{x}/{y}.png?key=cb1_2hza_1_5548584f4b723493af41eb95'
+            : (this.tileUrlOverride || defaultTileUrl);
+        L.tileLayer(tileUrl, {
             maxZoom: 19,
             className: customTileUrl && darkMode ? "leaflet-dark-custom-tiles" : "",
             attribution: customTileUrl ? '' : '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'

@@ -190,6 +190,7 @@ internal fun NationalRailStationDepartures(
     var crs by rememberSaveable(stations) { mutableStateOf(stations.first().crs) }
     val station = stations.firstOrNull { it.crs == crs } ?: stations.first()
     var allDepartures by rememberSaveable(station.crs) { mutableStateOf(false) }
+    var collapsedGroups by remember(station.crs) { mutableStateOf(emptySet<String>()) }
     var board by remember(station) { mutableStateOf<NationalRailDepartures.Board?>(null) }
     var unavailable by remember(station) { mutableStateOf(false) }
     var attempt by remember(station) { mutableStateOf(0) }
@@ -227,6 +228,7 @@ internal fun NationalRailStationDepartures(
         station.corridorGrouping -> displayOrder.distinct().filter(directions::containsKey)
         else -> displayOrder.distinct().filter { it in directions || it in station.directionLabels }
     }
+    val canCollapseGroups = !showAll && (station.corridorGrouping || visibleDirections.size > 1)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (stations.size > 1) {
             item {
@@ -251,8 +253,25 @@ internal fun NationalRailStationDepartures(
         }
         if (station.corridorGrouping && services.isNotEmpty() && board?.servicesAvailable != false) {
             item(key = "${station.crs}:board-view") {
-                TextButton(onClick = { allDepartures = !allDepartures }) {
-                    PlatformText(if (showAll) "Group by direction" else "Show all departures")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { allDepartures = !allDepartures },
+                        modifier = Modifier.weight(1F, fill = false)
+                    ) {
+                        PlatformText(if (showAll) "Group by direction" else "Show all departures")
+                    }
+                    if (canCollapseGroups && visibleDirections.isNotEmpty()) {
+                        val allCollapsed = visibleDirections.all { it in collapsedGroups }
+                        TextButton(onClick = {
+                            collapsedGroups = if (allCollapsed) emptySet() else displayOrder.toSet()
+                        }) {
+                            PlatformText(if (allCollapsed) "Expand all" else "Collapse all")
+                        }
+                    }
                 }
             }
         }
@@ -286,9 +305,20 @@ internal fun NationalRailStationDepartures(
                     val trains = directions[heading].orEmpty()
                     val limit = if (showAll) trains.size else if (visibleDirections.size == 1) 14 else 7
                     val directionKey = "${station.crs}:direction:$heading"
+                    val expanded = !canCollapseGroups || heading !in collapsedGroups
                     item(key = "$directionKey:heading") {
-                        RailMapDepartureHeading(heading, Modifier.animateItem())
+                        val toggle: (() -> Unit)? = if (canCollapseGroups) {
+                            {
+                                collapsedGroups = if (heading in collapsedGroups) {
+                                    collapsedGroups - heading
+                                } else {
+                                    collapsedGroups + heading
+                                }
+                            }
+                        } else null
+                        RailMapDepartureHeading(heading, Modifier.animateItem(), expanded, toggle)
                     }
+                    if (!expanded) continue
                     if (trains.isEmpty()) {
                         item(key = "$directionKey:empty") { NoNationalRailDepartures(Modifier.animateItem()) }
                     } else {
