@@ -68,7 +68,7 @@ suspend fun isWasmSupported(): Boolean = awaitCallback { isWasmSupported { compl
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalWasmJsInterop::class)
 fun main() {
-    setVersionImpl { Triple("com.loohp.londontransporteta", "1.0.1", 18) }
+    setVersionImpl { Triple("com.loohp.londontransporteta", "1.0.1", 19) }
     if (canDecodeGzip()) {
         provideGzipBodyAsTextImpl { data, charset ->
             val defer = CompletableDeferred<String>()

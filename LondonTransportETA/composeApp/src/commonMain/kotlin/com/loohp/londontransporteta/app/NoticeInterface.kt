@@ -91,28 +91,53 @@ import kotlin.random.Random
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NoticeInterface(
+internal fun NoticeInterface(
     instance: AppActiveContext,
     notices: ImmutableList<RouteNotice>?,
     emptyMessage: String? = null,
     showSingleInline: Boolean = false,
-    retry: (() -> Unit)? = null
+    retry: (() -> Unit)? = null,
+    upcomingBusRoute: String? = null,
+    upcomingFeed: UpcomingFeed? = null
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
+                windowInsetsPadding(WindowInsets.navigationBars)
+            }
+            .verticalScrollWithScrollbar(
+                state = rememberScrollState(),
+                flingBehavior = ScrollableDefaults.flingBehavior(),
+                scrollbarConfig = ScrollBarConfig(indicatorThickness = 4.dp)
+            )
+    ) {
+        if (upcomingBusRoute != null) {
+            PlatformText("Live notices", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 18.sp)
+        }
+        CurrentRouteNotices(instance, notices, emptyMessage, showSingleInline, retry)
+        if (upcomingBusRoute != null) {
+            HorizontalDivider()
+            PlatformText("Upcoming", Modifier.padding(start = 16.dp, top = 16.dp), fontSize = 18.sp)
+            UpcomingDisruptions(listOf(upcomingBusRoute.lowercase()), showLine = false, defaultFeed = upcomingFeed)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurrentRouteNotices(
+    instance: AppActiveContext,
+    notices: ImmutableList<RouteNotice>?,
+    emptyMessage: String?,
+    showSingleInline: Boolean,
+    retry: (() -> Unit)?
 ) {
     val inline = if (showSingleInline) notices?.singleOrNull() as? RouteNoticeText else null
     if (retry == null && inline != null) {
         val haptic = LocalHapticFeedback.current
-        val scroll = rememberScrollState()
         SelectionContainer(
             modifier = Modifier
                 .fillMaxWidth()
-                .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                    windowInsetsPadding(WindowInsets.navigationBars)
-                }
-                .verticalScrollWithScrollbar(
-                    state = scroll,
-                    flingBehavior = ScrollableDefaults.flingBehavior(),
-                    scrollbarConfig = ScrollBarConfig(indicatorThickness = 4.dp)
-                )
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             PlatformText(
@@ -127,9 +152,6 @@ fun NoticeInterface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                    windowInsetsPadding(WindowInsets.navigationBars)
-                }
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -143,11 +165,7 @@ fun NoticeInterface(
     } else if (notices == null) {
         val count = remember { Random.nextInt(1, 4) }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                    windowInsetsPadding(WindowInsets.navigationBars)
-                },
+            modifier = Modifier.fillMaxWidth(),
         ) {
             for (i in 0 until count) {
                 val repeat = remember { Random.nextInt(5, 20) }
@@ -193,24 +211,12 @@ fun NoticeInterface(
         val notImportantNotices by remember(notices) { derivedStateOf { notices.filter { it.importance == RouteNoticeImportance.NOT_IMPORTANT } } }
         var showNoticeText: FormattedText? by remember { mutableStateOf(null) }
 
-        val scroll = rememberScrollState()
         val scope = rememberCoroutineScope()
         val sheetState = rememberPlatformModalBottomSheetState(skipPartiallyExpanded = true)
         val haptic = LocalHapticFeedback.current
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                    windowInsetsPadding(WindowInsets.navigationBars)
-                }
-                .verticalScrollWithScrollbar(
-                    state = scroll,
-                    flingBehavior = ScrollableDefaults.flingBehavior(),
-                    scrollbarConfig = ScrollBarConfig(
-                        indicatorThickness = 4.dp
-                    )
-                ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             for (notice in importantNotices) {
                 Row(

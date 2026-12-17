@@ -182,7 +182,8 @@ val titleTabItems = listOf(
         unselectedIcon = { painterResource(Res.drawable.london_rail_roundel) },
         selectedIcon = { painterResource(Res.drawable.london_rail_roundel) },
         selectedColors = { NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF000F9F)) },
-        appScreens = setOf(AppScreen.RAIL_MAP)
+        appScreens = setOf(AppScreen.RAIL_MAP),
+        alreadyOnPageClickAction = { it.notifySignal() }
     ),
     TitleTabItem(
         title = "Settings",
@@ -202,7 +203,7 @@ fun TitleInterface(instance: AppActiveContext) {
     val historyStack by HistoryStack.historyStack.collectAsStateMultiplatform()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val signal = remember { mutableSignalStateOf() }
+    val quickActionSignals = remember { titleTabItems.map { mutableSignalStateOf() } }
     val frontGroup by remember { derivedStateOf { historyStack.last().screenGroup == AppScreenGroup.TITLE } }
 
     val routes by remember(instance) { derivedStateOf { instance.compose.data["result"] as? List<*> } }
@@ -262,7 +263,7 @@ fun TitleInterface(instance: AppActiveContext) {
                 onClick = {
                     scope.launch {
                         if (selected && !Shared.disableNavBarQuickActions) {
-                            item.alreadyOnPageClickAction?.invoke(instance, signal)
+                            item.alreadyOnPageClickAction?.invoke(instance, quickActionSignals[index])
                         } else {
                             pagerState.animateScrollToPageClearingFocus(index, focusManager)
                         }
@@ -322,9 +323,9 @@ fun TitleInterface(instance: AppActiveContext) {
                         val isOnPage = frontGroup && pagerState.currentPage == it && instance.compose.screen in tab.appScreens
                         when (tab.appScreens.first()) {
                             AppScreen.NEARBY -> NearbyInterface(instance, isOnPage)
-                            AppScreen.FAV -> FavouriteInterface(instance, isOnPage, signal.signal)
+                            AppScreen.FAV -> FavouriteInterface(instance, isOnPage, quickActionSignals[it].signal)
                             AppScreen.SEARCH -> SearchInterface(instance, isOnPage, pagerState.isScrollInProgress)
-                            AppScreen.RAIL_MAP -> LondonRailMapInterface(instance, isOnPage)
+                            AppScreen.RAIL_MAP -> LondonRailMapInterface(instance, isOnPage, quickActionSignals[it].signal)
                             AppScreen.SETTINGS -> SettingsInterface(instance)
                             else -> PlatformText(tab.title)
                         }

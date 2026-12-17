@@ -85,8 +85,10 @@ object LondonBusNotices {
         return statuses.filterIsInstance<JsonObject>().mapNotNull { status ->
             val periods = status.optJsonArray("validityPeriods").orEmpty()
             if (periods.isNotEmpty() && periods.all { period ->
-                    val end = (period as? JsonObject)?.optString("toDate").orEmpty()
-                    runCatching { end.parseInstant().epochSeconds <= now }.getOrDefault(false)
+                    val window = period as? JsonObject
+                    val start = runCatching { window?.optString("fromDate")?.parseInstant()?.epochSeconds }.getOrNull()
+                    val end = runCatching { window?.optString("toDate")?.parseInstant()?.epochSeconds }.getOrNull()
+                    start != null && start > now || end != null && end <= now
                 }) return@mapNotNull null
 
             val disruption = status.optJsonObject("disruption")

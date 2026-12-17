@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -191,6 +192,7 @@ import com.loohp.londontransporteta.common.utils.parseInstant
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.compose.PlatformFloatingActionButton
 import com.loohp.londontransporteta.compose.Search
+import com.loohp.londontransporteta.compose.CalendarClock
 import com.loohp.londontransporteta.compose.plainTooltip
 import com.loohp.londontransporteta.compose.PauseEffect
 import com.loohp.londontransporteta.compose.RestartEffect
@@ -380,7 +382,6 @@ private data class RailMapStatus(
     val closedSections: Set<Triple<String, String, String>>,
     val closedStops: Set<Pair<String, String>>,
     val notices: Map<String, List<String>>,
-    val upcomingNotices: Map<String, List<String>>,
     val delayedSections: Set<Triple<String, String, String>>
 ) {
     fun isDisruptionClosure(edge: RailMapEdge): Boolean =
@@ -428,11 +429,9 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
     val closedStops = mutableSetOf<Pair<String, String>>()
     val delayedSections = mutableSetOf<Triple<String, String, String>>()
     val notices = mutableMapOf<String, List<String>>()
-    val upcomingNotices = mutableMapOf<String, List<String>>()
     for (entry in response.filterIsInstance<JsonObject>()) {
         val line = entry.text("id") ?: continue
         val lineNotices = mutableListOf<String>()
-        val upcomingLineNotices = mutableListOf<String>()
         for (status in entry.objects("lineStatuses")) {
             val severity = status.text("statusSeverityDescription") ?: continue
             knownLines.add(line)
@@ -452,15 +451,10 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
                 if (active) scheduledClosedLines.add(line)
                 continue
             }
-            if (!active && validity.none { (start, end) ->
-                    start != null && start > now && (end == null || end > start)
-                }) continue
+            if (!active) continue
             val disruption = status["disruption"] as? JsonObject
             val message = status.text("reason") ?: disruption?.text("description") ?: severity
-            message.trim().takeIf { it.isNotEmpty() }?.let {
-                (if (active) lineNotices else upcomingLineNotices).add(it)
-            }
-            if (!active) continue
+            message.trim().takeIf { it.isNotEmpty() }?.let(lineNotices::add)
             when (severity) {
                 "Station Closure" -> for (stop in disruption?.objects("affectedStops").orEmpty()) {
                     val id = stop.text("id") ?: stop.text("stationId") ?: continue
@@ -483,9 +477,8 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
             }
         }
         if (lineNotices.isNotEmpty()) notices[line] = lineNotices.distinct()
-        if (upcomingLineNotices.isNotEmpty()) upcomingNotices[line] = upcomingLineNotices.distinct()
     }
-    return RailMapStatus(knownLines, closedLines, scheduledClosedLines, closedSections, closedStops, notices, upcomingNotices, delayedSections)
+    return RailMapStatus(knownLines, closedLines, scheduledClosedLines, closedSections, closedStops, notices, delayedSections)
 }
 
 private fun fitScale(size: IntSize): Float = min(size.width / MAP_WIDTH, size.height / MAP_HEIGHT)
@@ -985,12 +978,10 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (searchEntries.isNotEmpty()) {
-                    PlatformFloatingActionButton(
-                        modifier = Modifier.fillMaxHeight().plainTooltip("Search stations"),
-                        onClick = { showSearch = true }
-                    ) {
-                        PlatformIcon(PlatformIcons.Outlined.Search, contentDescription = "Search stations")
-                    }
+                    TubeMapIconButton("Search stations", PlatformIcons.Outlined.Search) { showSearch = true }
+                }
+                TubeMapIconButton("Upcoming disruptions", PlatformIcons.Outlined.CalendarClock) {
+                    instance.startActivity(AppIntent(instance, AppScreen.RAIL_UPCOMING))
                 }
                 PlatformFloatingActionButton(
                     onClick = { noticeLine = null; noticeOutsideHours = false; showNotices = true }
@@ -1106,7 +1097,6 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     if (showNotices) {
         val lineFilter: (String) -> Boolean = { noticeLine == null || it == noticeLine }
         val notices = status?.notices.orEmpty().filterKeys(lineFilter)
-        val upcoming = status?.upcomingNotices.orEmpty().filterKeys(lineFilter)
         val outsideHours = linesOutsideHours.filter(lineFilter).sortedBy { Operator.valueOf(it).ordinal }
         val showNightService = hasNightService && !allOutsideHours && !noticeOutsideHours &&
             (noticeLine == null || noticeLine in runningNightLines)
@@ -1114,6 +1104,12 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
             LazyColumn(Modifier.fillMaxWidth()) {
                 item {
                     StationSheetHeading("Service status")
+                    if (noticeLine == null) {
+                        TextButton(onClick = {
+                            showNotices = false
+                            instance.startActivity(AppIntent(instance, AppScreen.RAIL_UPCOMING))
+                        }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Upcoming") }
+                    }
                     if (liveFailed && status != null) {
                         Text("Showing last known status", Modifier.padding(16.dp))
                     } else if (liveFailed && (showNightService || outsideHours.isNotEmpty() || noticeOutsideHours)) {
@@ -1145,11 +1141,21 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                     item { Text("Disruption", Modifier.padding(16.dp), fontWeight = FontWeight.Bold) }
                     items(notices.entries.toList()) { (line, messages) -> RailMapNotice(line, messages) }
                 }
-                if (upcoming.isNotEmpty()) {
-                    item { Text("Scheduled notices", Modifier.padding(16.dp), fontWeight = FontWeight.Bold) }
-                    items(upcoming.entries.toList()) { (line, messages) -> RailMapNotice(line, messages) }
-                }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TubeMapIconButton(label: String, icon: Painter, onClick: () -> Unit) {
+    // Keep the tooltip's popup anchor out of the row's spaced children.
+    Box(Modifier.width(56.dp).fillMaxHeight()) {
+        PlatformFloatingActionButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize().plainTooltip(label)
+        ) {
+            PlatformIcon(icon, contentDescription = label)
         }
     }
 }

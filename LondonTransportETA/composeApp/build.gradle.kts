@@ -203,7 +203,7 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 51
+        versionCode = 53
         versionName = "1.0.1"
     }
     packaging {
@@ -247,7 +247,7 @@ compose.desktop {
             vendor = "London Transport ETA"
 
             macOS {
-                packageBuildVersion = "13"
+                packageBuildVersion = "14"
                 iconFile.set(project.file("icon.icns"))
             }
             windows {

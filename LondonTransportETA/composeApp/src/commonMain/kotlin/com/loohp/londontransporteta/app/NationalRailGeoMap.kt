@@ -69,6 +69,7 @@ import com.loohp.londontransporteta.compose.PlatformTab
 import com.loohp.londontransporteta.compose.PlatformTabRow
 import com.loohp.londontransporteta.compose.RestartEffect
 import com.loohp.londontransporteta.compose.Search
+import com.loohp.londontransporteta.compose.Signal
 import com.loohp.londontransporteta.compose.plainTooltip
 import com.loohp.londontransporteta.compose.rememberPlatformModalBottomSheetState
 import com.loohp.londontransporteta.utils.checkLocationPermission
@@ -164,7 +165,7 @@ internal expect fun RailGeoBasemap(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
+internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean, quickActionSignal: Signal) {
     val testMode by Shared.useExperimentalData.collectAsState()
     if (!testMode) {
         TubeMapInterface(instance, isOnPage)
@@ -172,6 +173,14 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
     }
 
     var selected by rememberSaveable { mutableStateOf(0) }
+    var lastQuickActionSignal by remember { mutableStateOf(quickActionSignal) }
+    LaunchedEffect(quickActionSignal, isOnPage) {
+        val tapCount = quickActionSignal - lastQuickActionSignal
+        lastQuickActionSignal = quickActionSignal
+        if (isOnPage && tapCount % 2 != 0) {
+            selected = 1 - selected
+        }
+    }
     val stateHolder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         PlatformTabRow(selectedTabIndex = selected) {

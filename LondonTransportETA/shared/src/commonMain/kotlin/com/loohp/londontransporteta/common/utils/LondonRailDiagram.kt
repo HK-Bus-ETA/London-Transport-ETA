@@ -31,7 +31,7 @@ import kotlin.math.sign
 private val elizabethSurfaceTermini = elizabethSurfaceToThroughStation.keys
 private typealias RailEdge = Pair<Int, Int>
 
-data class LondonRailTrack(val lane: Int, val dashed: Boolean)
+data class LondonRailTrack(val lane: Int, val dashed: Boolean, val affected: Boolean = false)
 
 data class LondonRailDiagramRow(
     val laneCount: Int,
@@ -61,6 +61,12 @@ internal fun londonRailServiceRows(stops: List<Registry.StopData>, operator: Ope
 fun buildLondonRailDiagram(
     operator: Operator,
     stops: List<Registry.StopData>
+): List<LondonRailDiagramRow> = buildLondonRailDiagramWithAffectedTracks(operator, stops) { _, _ -> false }
+
+fun buildLondonRailDiagramWithAffectedTracks(
+    operator: Operator,
+    stops: List<Registry.StopData>,
+    isAffected: (String, String) -> Boolean
 ): List<LondonRailDiagramRow> {
     val edges = mutableSetOf<RailEdge>()
     val continuations = mutableMapOf<RailEdge, MutableMap<RailEdge, Int>>()
@@ -171,7 +177,9 @@ fun buildLondonRailDiagram(
             lanes[next] = lane
         }
     }
-    val tracks = lanes.mapValues { (edge, lane) -> LondonRailTrack(lane, edge in dashedEdges) }
+    val tracks = lanes.mapValues { (edge, lane) ->
+        LondonRailTrack(lane, edge in dashedEdges, isAffected(stops[edge.first].stopId, stops[edge.second].stopId))
+    }
     return stops.indices.map { row ->
         val incoming = tracks.filterKeys { it.second == row }.values.distinct()
         val outgoing = tracks.filterKeys { it.first == row }.values.distinct()
@@ -208,7 +216,8 @@ data class LondonRailStroke(
     val endX: Float,
     val endY: Float,
     val dashed: Boolean,
-    val turn: LondonRailTurn? = null
+    val turn: LondonRailTurn? = null,
+    val affected: Boolean = false
 )
 
 data class LondonRailDiagramDrawing(
@@ -233,7 +242,7 @@ fun LondonRailDiagramRow.layout(
     fun x(lane: Int): Float = width / 2F + spacing * (lane - (laneCount - 1) / 2F)
     fun vertical(track: LondonRailTrack): LondonRailStroke {
         val position = x(track.lane)
-        return LondonRailStroke(position, 0F, position, height, track.dashed)
+        return LondonRailStroke(position, 0F, position, height, track.dashed, affected = track.affected)
     }
     if (continuationOnly) return LondonRailDiagramDrawing((departing + passing).map(::vertical), 0F, 0F, 0F)
 
@@ -252,14 +261,14 @@ fun LondonRailDiagramRow.layout(
                 val junctionY = if (overlapsStation) stationY + (edge - stationY).sign * junctionOffset else stationY
                 val dy = edge - junctionY
                 if (dx == 0F || dy == 0F) {
-                    add(LondonRailStroke(trackX, junctionY, trackX, edge, track.dashed))
+                    add(LondonRailStroke(trackX, junctionY, trackX, edge, track.dashed, affected = track.affected))
                 } else {
                     val radius = minOf(abs(dx) / 2F, abs(dy))
                     val turn = LondonRailTurn(
                         trackX - dx.sign * radius, junctionY + dy.sign * radius, radius,
                         -90F * dy.sign, 90F * dx.sign * dy.sign
                     )
-                    add(LondonRailStroke(stationX, junctionY, trackX, edge, track.dashed, turn))
+                    add(LondonRailStroke(stationX, junctionY, trackX, edge, track.dashed, turn, track.affected))
                 }
             }
         }

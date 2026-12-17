@@ -43,7 +43,8 @@ enum class AppScreen {
     SETTINGS,
     PDF,
     DUMMY,
-    RAIL_MAP;
+    RAIL_MAP,
+    RAIL_UPCOMING;
 
     companion object {
         fun valueOfNullable(value: String): AppScreen? {

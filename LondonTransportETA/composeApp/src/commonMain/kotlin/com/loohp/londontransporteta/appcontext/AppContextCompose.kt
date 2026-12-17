@@ -28,6 +28,7 @@ import com.loohp.londontransporteta.app.DummyInterface
 import com.loohp.londontransporteta.app.MainLoading
 import com.loohp.londontransporteta.app.PdfViewerInterface
 import com.loohp.londontransporteta.app.RecentInterface
+import com.loohp.londontransporteta.app.UpcomingRailDisruptions
 import com.loohp.londontransporteta.app.RouteDetailsInterface
 import com.loohp.londontransporteta.app.TitleInterface
 import com.loohp.londontransporteta.common.appcontext.AppActiveContext
@@ -161,13 +162,14 @@ fun AppActiveContextCompose.newScreen() {
         AppScreen.LIST_STOPS, AppScreen.ETA, AppScreen.ETA_MENU -> RouteDetailsInterface(this)
         AppScreen.DUMMY -> DummyInterface(this)
         AppScreen.RECENT -> RecentInterface(this)
+        AppScreen.RAIL_UPCOMING -> UpcomingRailDisruptions(this)
         AppScreen.PDF -> PdfViewerInterface(this)
         else -> MainLoading(this, stopId = null, co = null, index = null, stop = ImmutableState(null), route = ImmutableState(null), listStopRoute = ImmutableState(null), listStopScrollToStop = null, listStopShowEta = null, listStopIsAlightReminder = null, queryKey = null, queryRouteNumber = null, queryBound = null, queryCo = null, queryDest = null, queryStop = null, queryStopIndex = 0, queryStopDirectLaunch = false)
     }
 }
 
 enum class AppScreenGroup {
-    UNKNOWN, MAIN, TITLE, ROUTE_STOPS, DUMMY, RECENT, PDF
+    UNKNOWN, MAIN, TITLE, ROUTE_STOPS, DUMMY, RECENT, PDF, RAIL_UPCOMING
 }
 
 val AppActiveContextCompose.screenGroup: AppScreenGroup get() {
@@ -177,6 +179,7 @@ val AppActiveContextCompose.screenGroup: AppScreenGroup get() {
         AppScreen.LIST_STOPS, AppScreen.ETA, AppScreen.ETA_MENU -> AppScreenGroup.ROUTE_STOPS
         AppScreen.DUMMY -> AppScreenGroup.DUMMY
         AppScreen.RECENT -> AppScreenGroup.RECENT
+        AppScreen.RAIL_UPCOMING -> AppScreenGroup.RAIL_UPCOMING
         AppScreen.PDF -> AppScreenGroup.PDF
         else -> AppScreenGroup.UNKNOWN
     }

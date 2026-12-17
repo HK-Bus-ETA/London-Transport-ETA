@@ -24,6 +24,7 @@ import com.loohp.londontransporteta.common.objects.asLocalizedText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -104,49 +105,10 @@ fun RecentInterface(instance: AppActiveContext, visible: Boolean = true) {
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .platformHorizontalDividerShadow(5.dp)
-                    .background(platformTopBarColor)
-                    .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
-                        this.statusBarsPadding()
-                            .consumeWindowInsets(WindowInsets.statusBars)
-                            .consumeWindowInsets(WindowInsets.navigationBars)
-                    }
-                    .height(50.dp)
-                    .padding(horizontal = 5.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .align(Alignment.CenterStart),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    PlatformButton(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape),
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent
-                        ),
-                        contentPadding = PaddingValues(0.dp),
-                        onClick = { instance.finish() }
-                    ) {
-                        PlatformIcon(
-                            modifier = Modifier.size(30.dp),
-                            painter = PlatformIcons.AutoMirrored.Filled.ArrowBack,
-                            tint = platformLocalContentColor,
-                            contentDescription = "Back"
-                        )
-                    }
-                    PlatformText(
-                        fontSize = 21.sp,
-                        lineHeight = 1.1F.em,
-                        text = "Recent History"
-                    )
+            RouteScreenHeader(
+                title = "Recent History",
+                onBack = { instance.finish() },
+                titleActions = {
                     PlatformSwitch(
                         checked = historyEnabled,
                         onCheckedChange = {
@@ -155,6 +117,7 @@ fun RecentInterface(instance: AppActiveContext, visible: Boolean = true) {
                         }
                     )
                 }
+            ) {
                 if (routes.isNotEmpty()) {
                     PlatformButton(
                         modifier = Modifier
@@ -211,5 +174,61 @@ fun RecentInterface(instance: AppActiveContext, visible: Boolean = true) {
                 Registry.getInstance(instance).clearLastLookupRoutes(instance)
             }
         )
+    }
+}
+
+@Composable
+internal fun RouteScreenHeader(
+    title: String,
+    onBack: () -> Unit,
+    titleActions: @Composable () -> Unit = {},
+    trailingActions: @Composable BoxScope.() -> Unit = {}
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .platformHorizontalDividerShadow(5.dp)
+            .background(platformTopBarColor)
+            .applyIf(composePlatform is ComposePlatform.AndroidPlatform) {
+                this.statusBarsPadding()
+                    .consumeWindowInsets(WindowInsets.statusBars)
+                    .consumeWindowInsets(WindowInsets.navigationBars)
+            }
+            .height(50.dp)
+            .padding(horizontal = 5.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            PlatformButton(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape),
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent
+                ),
+                contentPadding = PaddingValues(0.dp),
+                onClick = onBack
+            ) {
+                PlatformIcon(
+                    modifier = Modifier.size(30.dp),
+                    painter = PlatformIcons.AutoMirrored.Filled.ArrowBack,
+                    tint = platformLocalContentColor,
+                    contentDescription = "Back"
+                )
+            }
+            PlatformText(
+                fontSize = 21.sp,
+                lineHeight = 1.1F.em,
+                text = title
+            )
+            titleActions()
+        }
+        trailingActions()
     }
 }

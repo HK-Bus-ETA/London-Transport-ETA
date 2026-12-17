@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.loohp.londontransporteta.common.objects.Operator
@@ -38,6 +39,7 @@ import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.utils.LondonRailDiagramRow as Diagram
 import com.loohp.londontransporteta.common.utils.buildLondonRailDiagram as buildDiagram
 import com.loohp.londontransporteta.common.utils.layout
+import com.loohp.londontransporteta.common.utils.LondonRailDiagramDrawing
 
 internal data class LondonRailDiagramRow(val color: Color, val topology: Diagram) {
     val labelGap get() = topology.labelGap.dp
@@ -55,23 +57,8 @@ internal fun LondonRailDiagramSection(
 ) {
     Canvas(Modifier.fillMaxSize()) {
         val lineWidth = 9.dp.toPx()
-        val dash = PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 7.dp.toPx()))
         val drawing = row.topology.layout(size.width, size.height, 14.dp.toPx(), lineWidth, extension)
-        for (track in drawing.strokes) {
-            val effect = dash.takeIf { track.dashed }
-            val turn = track.turn
-            if (turn == null) {
-                drawLine(row.color, Offset(track.startX, track.startY), Offset(track.endX, track.endY), lineWidth, pathEffect = effect)
-            } else {
-                val path = Path().apply {
-                    moveTo(track.startX, track.startY)
-                    lineTo(turn.centerX, track.startY)
-                    arcTo(Rect(Offset(turn.centerX, turn.centerY), turn.radius), turn.startAngle, turn.sweepAngle, false)
-                    lineTo(track.endX, track.endY)
-                }
-                drawPath(path, row.color, style = Stroke(width = lineWidth, pathEffect = effect))
-            }
-        }
+        drawLondonRailTracks(drawing, lineWidth, row.color)
         if (!extension) {
             val center = Offset(drawing.stationX, drawing.stationY)
             val outerRadius = 15.dp.toPx() / 1.4F
@@ -88,6 +75,32 @@ internal fun LondonRailDiagramSection(
                 size = Size(innerRadius * 2 + drawing.stationWidthExpansion, innerRadius * 2),
                 cornerRadius = CornerRadius(innerRadius)
             )
+        }
+    }
+}
+
+
+internal fun DrawScope.drawLondonRailTracks(
+    drawing: LondonRailDiagramDrawing,
+    lineWidth: Float,
+    lineColor: Color,
+    affectedColor: Color = lineColor
+) {
+    val dash = PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 7.dp.toPx()))
+    for (track in drawing.strokes) {
+        val color = if (track.affected) affectedColor else lineColor
+        val effect = dash.takeIf { track.dashed }
+        val turn = track.turn
+        if (turn == null) {
+            drawLine(color, Offset(track.startX, track.startY), Offset(track.endX, track.endY), lineWidth, pathEffect = effect)
+        } else {
+            val path = Path().apply {
+                moveTo(track.startX, track.startY)
+                lineTo(turn.centerX, track.startY)
+                arcTo(Rect(Offset(turn.centerX, turn.centerY), turn.radius), turn.startAngle, turn.sweepAngle, false)
+                lineTo(track.endX, track.endY)
+            }
+            drawPath(path, color, style = Stroke(width = lineWidth, pathEffect = effect))
         }
     }
 }

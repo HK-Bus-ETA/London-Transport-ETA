@@ -114,6 +114,7 @@ import com.loohp.londontransporteta.common.objects.RecentSortMode
 import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.objects.RouteListType
 import com.loohp.londontransporteta.common.objects.RouteNotice
+import com.loohp.londontransporteta.common.objects.RouteNoticeText
 import com.loohp.londontransporteta.common.objects.RouteNoticeImportance
 import com.loohp.londontransporteta.common.objects.RouteSearchResultEntry
 import com.loohp.londontransporteta.common.objects.RouteWaypoints
@@ -318,7 +319,14 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
     var notices: List<RouteNotice>? by remember(co, routeNumber) { mutableStateOf(null) }
     var noticesFailed by remember(co, routeNumber) { mutableStateOf(false) }
     var noticeAttempt by remember(co, routeNumber) { mutableIntStateOf(0) }
-    val noticeBadgeCount = notices?.count { co.isLondonTransport || it.importance == RouteNoticeImportance.IMPORTANT } ?: 0
+    val upcomingFeed = if (co == Operator.BUSES) {
+        rememberUpcomingFeed(listOf(routeNumber.lowercase()), upcomingSevenDays())
+    } else null
+    val upcomingNoticeCount = remember(upcomingFeed?.notices, notices) {
+        upcomingFeed?.countOutside(notices.orEmpty().filterIsInstance<RouteNoticeText>().map { it.content.en }) ?: 0
+    }
+    val noticeBadgeCount = (notices?.count { co.isLondonTransport || it.importance == RouteNoticeImportance.IMPORTANT } ?: 0) +
+        upcomingNoticeCount
 
     val alertCheckRoute by remember { derivedStateOf { route.route!!.getSpecialRouteAlerts(instance).contains(SpecialRouteAlerts.CheckRoute) } }
 
@@ -756,7 +764,9 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
                         notices?.asImmutableList(),
                         emptyMessage = "TfL has no notices for this route.".takeIf { co.isLondonTransport },
                         showSingleInline = co.isLondonTransport,
-                        retry = if (noticesFailed) ({ noticeAttempt++ }) else null
+                        retry = if (noticesFailed) ({ noticeAttempt++ }) else null,
+                        upcomingBusRoute = routeNumber.takeIf { londonNoticesVisible },
+                        upcomingFeed = upcomingFeed
                     )
                     StopsTabItemType.TIMETABLE -> {
                         if (co == Operator.BUSES || co === Operator.RAIL_REPLACEMENT_BUS) {
