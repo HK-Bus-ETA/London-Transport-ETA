@@ -66,9 +66,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,6 +145,7 @@ import com.loohp.londontransporteta.common.objects.toStopIndexed
 import com.loohp.londontransporteta.common.services.AlightReminderService
 import com.loohp.londontransporteta.common.shared.BASE_URL
 import com.loohp.londontransporteta.common.shared.LondonBusNotices
+import com.loohp.londontransporteta.common.shared.LondonTrafficSnapshots
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.utils.IO
@@ -178,6 +181,7 @@ import com.loohp.londontransporteta.compose.PlatformIcons
 import com.loohp.londontransporteta.compose.PlatformModalBottomSheet
 import com.loohp.londontransporteta.compose.PlatformTab
 import com.loohp.londontransporteta.compose.PlatformTabRow
+import com.loohp.londontransporteta.compose.PlatformCircularProgressIndicator
 import com.loohp.londontransporteta.compose.PlatformText
 import com.loohp.londontransporteta.compose.PlatformTopAppBar
 import com.loohp.londontransporteta.compose.RightToLeftRow
@@ -377,6 +381,7 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
 
     val timesStartIndexState = remember { mutableIntStateOf(1) }
     val timesInitState = remember { mutableStateOf(false) }
+    var showTraffic by rememberSaveable(route.routeKey) { mutableStateOf(false) }
 
     val optAlightReminderService by AlightReminderService.currentInstance.collectAsStateMultiplatform()
     val alightReminderService by remember { derivedStateOf { optAlightReminderService.value } }
@@ -758,7 +763,58 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
                 val item = listStopsTabItem[it]
                 when (item.type) {
                     StopsTabItemType.STOPS -> MapStopsInterface(instance, location.takeUnless { timetableStopSelected }, route, selectedStop, selectedBranchState, waypoints, alertCheckRoute, isActiveReminderService, pagerScrollEnabled, pinnedSectionSize, pagerState.currentPage == it)
-                    StopsTabItemType.TIMES -> ListStopsEtaInterface(instance, ListStopsInterfaceType.TIMES, location, route, selectedStop, selectedBranchState, timesStartIndexState = timesStartIndexState, timesInitState = timesInitState, timesVisible = !co.isLondonTransport || pagerState.currentPage == it)
+                    StopsTabItemType.TIMES -> Column(Modifier.fillMaxSize()) {
+                        val subtabState = rememberSaveableStateHolder()
+                        if (co === Operator.BUSES) {
+                            PlatformTabRow(selectedTabIndex = if (showTraffic) 1 else 0) {
+                                PlatformTab(
+                                    selected = !showTraffic,
+                                    onClick = { showTraffic = false },
+                                    text = { PlatformText("Journey Times") }
+                                )
+                                PlatformTab(
+                                    selected = showTraffic,
+                                    onClick = { showTraffic = true },
+                                    text = { PlatformText("Traffic Snapshots") }
+                                )
+                            }
+                        }
+                        if (co === Operator.BUSES && showTraffic) {
+                            if (pagerState.currentPage == it) {
+                                subtabState.SaveableStateProvider("traffic") {
+                                    val cameraRows by produceState<List<List<LondonTrafficSnapshots.Camera>>?>(
+                                        null, instance, selectedBranch, allStops
+                                    ) {
+                                        value = null
+                                        val cameras = LondonTrafficSnapshots.load(instance)
+                                        value = if (cameras.isNullOrEmpty()) emptyList() else {
+                                            val path = Registry.getInstance(instance).getRouteWaypoints(selectedBranch, instance).await()
+                                            LondonTrafficSnapshots.match(path, cameras, selectedBranch, allStops)
+                                        }
+                                    }
+                                    val rows = cameraRows
+                                    if (rows == null) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            PlatformCircularProgressIndicator()
+                                        }
+                                    } else {
+                                        ListStopsEtaInterface(
+                                            instance, ListStopsInterfaceType.TRAFFIC_SNAPSHOTS, null, route,
+                                            selectedStop, selectedBranchState, trafficSnapshots = rows
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            subtabState.SaveableStateProvider("times") {
+                                ListStopsEtaInterface(
+                                    instance, ListStopsInterfaceType.TIMES, location, route, selectedStop, selectedBranchState,
+                                    timesStartIndexState = timesStartIndexState, timesInitState = timesInitState,
+                                    timesVisible = !co.isLondonTransport || pagerState.currentPage == it
+                                )
+                            }
+                        }
+                    }
                     StopsTabItemType.NOTICES -> NoticeInterface(
                         instance,
                         notices?.asImmutableList(),

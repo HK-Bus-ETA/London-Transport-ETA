@@ -97,7 +97,7 @@ enum class KCEFLoadState {
 }
 
 @Composable
-fun KCEFWebContainer(content: @Composable () -> Unit) {
+fun KCEFWebContainer(contentName: String = "map", content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var kcefLoadState by rememberSaveable { mutableStateOf(KCEFLoadState.NOT_INITIALIZED) }
     var downloadingProgress by rememberSaveable { mutableFloatStateOf(0F) }
@@ -168,7 +168,7 @@ fun KCEFWebContainer(content: @Composable () -> Unit) {
                     Text(
                         fontSize = 25.sp,
                         textAlign = TextAlign.Center,
-                        text = "Loading Map..."
+                        text = "Loading ${contentName.replaceFirstChar(Char::uppercaseChar)}..."
                     )
                 }
                 KCEFLoadState.RESTART_REQUIRED -> Text(
@@ -189,7 +189,7 @@ fun KCEFWebContainer(content: @Composable () -> Unit) {
                     Text(
                         fontSize = 25.sp,
                         textAlign = TextAlign.Center,
-                        text = "Downloading data for map display"
+                        text = "Downloading data for $contentName display"
                     )
                     LinearProgressIndicator(
                         progress = { progressAnimation },
@@ -203,7 +203,7 @@ fun KCEFWebContainer(content: @Composable () -> Unit) {
                 KCEFLoadState.ERROR -> Text(
                     fontSize = 25.sp,
                     textAlign = TextAlign.Center,
-                    text = "Error occurred while displaying map"
+                    text = "Error occurred while displaying $contentName"
                 )
                 KCEFLoadState.INITIALIZED -> content.invoke()
             }

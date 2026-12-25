@@ -174,6 +174,7 @@ import com.loohp.londontransporteta.common.services.AlightReminderServiceState
 import com.loohp.londontransporteta.common.services.StopIdIndexed
 import com.loohp.londontransporteta.common.shared.LondonJourneyTimes
 import com.loohp.londontransporteta.common.shared.LondonJourneyTimes.indicesFor
+import com.loohp.londontransporteta.common.shared.LondonTrafficSnapshots
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
@@ -309,6 +310,7 @@ data class KeyedNextBusPosition(
 enum class ListStopsInterfaceType(val showBranches: Boolean, val canChangeBranch: Boolean) {
     ETA(true, true),
     TIMES(false, false),
+    TRAFFIC_SNAPSHOTS(false, false),
     ALIGHT_REMINDER(true, false)
 }
 
@@ -354,7 +356,8 @@ fun ListStopsEtaInterface(
     floatingActions: (@Composable BoxScope.(LazyListState) -> Unit)? = null,
     timesStartIndexState: MutableIntState = remember { mutableIntStateOf(1) },
     timesInitState: MutableState<Boolean> = remember { mutableStateOf(false) },
-    timesVisible: Boolean = true
+    timesVisible: Boolean = true,
+    trafficSnapshots: List<List<LondonTrafficSnapshots.Camera>> = emptyList()
 ) {
     val routeNumber by remember(listRoute) { derivedStateOf { listRoute.route!!.routeNumber } }
     val co by remember(listRoute) { derivedStateOf { listRoute.co } }
@@ -365,6 +368,7 @@ fun ListStopsEtaInterface(
     val routeBranches by remember(listRoute) { derivedStateOf { Registry.getInstance(instance).getAllBranchRoutes(routeNumber, bound, co).asImmutableList() } }
     val selectedBranch by selectedBranchState
     var selectedStop by selectedStopState
+    var expandedCamera by rememberSaveable(selectedBranch) { mutableStateOf<String?>(null) }
     val allStops by remember(listRoute) { derivedStateOf { Registry.getInstance(instance).getAllStops(routeNumber, bound, co).asImmutableList() } }
 
     val baseLineColor = co.getLineColor(routeNumber, Color.Red)
@@ -596,7 +600,10 @@ fun ListStopsEtaInterface(
                                             nextBusPositionState = nextBusPositions,
                                             sheetTypeState = sheetTypeState,
                                             togglingAlightReminderState = togglingAlightReminderState,
-                                            sticky = sticky
+                                            sticky = sticky,
+                                            trafficSnapshots = trafficSnapshots.getOrElse(i) { emptyList() },
+                                            expandedCamera = expandedCamera,
+                                            onCameraClick = { id -> expandedCamera = id.takeUnless { it == expandedCamera } }
                                         )
                                         if (sticky) {
                                             androidx.compose.animation.AnimatedVisibility(
@@ -608,6 +615,16 @@ fun ListStopsEtaInterface(
                                     }
                                     if (selectedStop >= allStops.size) {
                                         item { HorizontalDivider() }
+                                    }
+                                    if (type == ListStopsInterfaceType.TRAFFIC_SNAPSHOTS) {
+                                        item {
+                                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                                if (trafficSnapshots.none { it.isNotEmpty() }) {
+                                                    PlatformText("No traffic snapshots available for this route.")
+                                                }
+                                                PlatformText("Powered by TfL Open Data", fontSize = 12.sp)
+                                            }
+                                        }
                                     }
                                 }
                                 floatingActions?.invoke(this, scroll)
@@ -1122,14 +1139,22 @@ fun StopEntry(
     nextBusPositionState: ImmutableState<out MutableMap<Int, Optional<KeyedNextBusPosition>>>,
     sheetTypeState: MutableState<BottomSheetType>,
     togglingAlightReminderState: MutableState<Boolean>,
-    sticky: Boolean
+    sticky: Boolean,
+    trafficSnapshots: List<LondonTrafficSnapshots.Camera> = emptyList(),
+    expandedCamera: String? = null,
+    onCameraClick: (String) -> Unit = {}
 ) {
     val selectedBranch by selectedBranchState
     val selectedStop by selectedStopState
 
     val timesStartIndex by timesStartIndexState
 
-    val expanded = (selectedStop == index || (type == ListStopsInterfaceType.TIMES && timesStartIndex == index)) && (type == ListStopsInterfaceType.ETA || co.isTrain || stopData.branchIds.contains(selectedBranch))
+    val expanded = if (type == ListStopsInterfaceType.TRAFFIC_SNAPSHOTS) {
+        trafficSnapshots.isNotEmpty()
+    } else {
+        (selectedStop == index || (type == ListStopsInterfaceType.TIMES && timesStartIndex == index)) &&
+            (type == ListStopsInterfaceType.ETA || co.isTrain || stopData.branchIds.contains(selectedBranch))
+    }
 
     Column(
         modifier = Modifier
@@ -1152,11 +1177,9 @@ fun StopEntry(
             alightReminderHighlightBlinkState = alightReminderHighlightBlinkState
         )
         Box(
-            modifier = Modifier.animateContentSize(
-                animationSpec = spring(
-                    stiffness = Spring.StiffnessHigh
-                )
-            )
+            modifier = Modifier.applyIf(type != ListStopsInterfaceType.TRAFFIC_SNAPSHOTS) {
+                animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessHigh))
+            }
         ) {
             if (expanded) {
                 StopEntryExpansion(
@@ -1185,6 +1208,9 @@ fun StopEntry(
                     nextBusPositionState = nextBusPositionState,
                     sheetTypeState = sheetTypeState,
                     togglingAlightReminderState = togglingAlightReminderState,
+                    trafficSnapshots = trafficSnapshots,
+                    expandedCamera = expandedCamera,
+                    onCameraClick = onCameraClick
                 )
             }
         }
@@ -1370,8 +1396,27 @@ fun StopEntryExpansion(
     nextBusPositionState: ImmutableState<out MutableMap<Int, Optional<KeyedNextBusPosition>>>,
     sheetTypeState: MutableState<BottomSheetType>,
     togglingAlightReminderState: MutableState<Boolean>,
+    trafficSnapshots: List<LondonTrafficSnapshots.Camera> = emptyList(),
+    expandedCamera: String? = null,
+    onCameraClick: (String) -> Unit = {}
 ) {
     val i = index - 1
+    if (type == ListStopsInterfaceType.TRAFFIC_SNAPSHOTS) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(start = 60.dp)) {
+                TrafficSnapshotCards(trafficSnapshots, expandedCamera, onCameraClick)
+            }
+            val line = routeLineData.value[i] as? BusRouteLineData
+            if (line != null) {
+                Box(Modifier.matchParentSize()) {
+                    Box(Modifier.width(60.dp).fillMaxHeight()) {
+                        BusLineSectionExtension(line)
+                    }
+                }
+            }
+        }
+        return
+    }
     val density = LocalDensity.current
     val window = currentLocalWindowSize
     var height by remember(density.density, density.fontScale, window) { mutableIntStateOf(0) }
@@ -1430,6 +1475,7 @@ fun StopEntryExpansion(
                     noDirectRailService = noDirectRailService
                 )
             }
+            ListStopsInterfaceType.TRAFFIC_SNAPSHOTS -> Unit
             ListStopsInterfaceType.ALIGHT_REMINDER -> StopEntryExpansionAlightReminder(
                 instance = instance,
                 selectedStopState = selectedStopState,

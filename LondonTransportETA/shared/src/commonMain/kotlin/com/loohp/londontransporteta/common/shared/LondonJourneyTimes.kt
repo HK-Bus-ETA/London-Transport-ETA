@@ -82,18 +82,8 @@ object LondonJourneyTimes {
         }
     }
 
-    fun JourneyTimes.indicesFor(route: Route, stops: List<Registry.StopData>): List<Int> {
-        var nextIndex = 0
-        return stops.map { stop ->
-            if (route !in stop.branchIds) return@map -1
-            val stopId = stop.mergedStopIds.entries.firstOrNull { (_, branches) -> route in branches }?.key
-                ?: stop.stopId
-            val position = (nextIndex until stopIds.size).firstOrNull { stopIds[it] == stopId }
-                ?: return@map -1
-            nextIndex = position + 1
-            position
-        }
-    }
+    fun JourneyTimes.indicesFor(route: Route, stops: List<Registry.StopData>): List<Int> =
+        stopIds.indicesForBusBranch(route, stops)
 
     suspend fun between(
         operator: Operator,
