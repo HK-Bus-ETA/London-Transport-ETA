@@ -8,9 +8,10 @@ The app runs on Android, iOS, the web and desktop. Wear OS and Apple Watch apps 
 
 The app is available in English.
 
-## Live demonstration
-
-Try [London Transport ETA on the web](https://app.londontransporteta.co.uk/).
+## Live Demonstration & Screenshots
+<a href='https://play.google.com/store/apps/details?id=com.loohp.londontransporteta'><img alt='Get it on Google Play' src='https://loohpjames.com/assets/images/get-it-on-google-play.png' width="168" height="50"/></a>
+<a href='https://apps.apple.com/gb/app/id6842063073'><img alt='Download on the App Store' src='https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg' width="150" height="50"></a><br>
+[Or view the Web Version (Mobile not recommended)](https://app.londontransporteta.co.uk/)
 
 ## Data sources
 
