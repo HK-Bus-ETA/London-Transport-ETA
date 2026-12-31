@@ -203,8 +203,8 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 55
-        versionName = "1.0.2"
+        versionCode = 59
+        versionName = "1.0.3"
     }
     packaging {
         resources {
@@ -243,11 +243,11 @@ compose.desktop {
             modules("java.net.http")
 
             packageName = "London Transport ETA"
-            packageVersion = "1.0.2"
+            packageVersion = "1.0.3"
             vendor = "London Transport ETA"
 
             macOS {
-                packageBuildVersion = "15"
+                packageBuildVersion = "16"
                 iconFile.set(project.file("icon.icns"))
             }
             windows {

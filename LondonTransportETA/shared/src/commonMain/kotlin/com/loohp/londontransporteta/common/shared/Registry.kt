@@ -1720,7 +1720,9 @@ class Registry {
         val predictions = if (line == null || scheduled.isEmpty()) emptyList() else {
             try {
                 withTimeoutOrNull(4_000L) {
-                    LondonBusData.getBusArrivals(line, stopId, direction, stopIndex, londonBusStopPasses(route, co)[stopId].orEmpty())
+                    LondonBusData.getBusArrivals(
+                        line, stopId, direction, stopIndex, londonBusStopPasses(route, co)[stopId].orEmpty()
+                    ) { londonDestinationsAtStop(route, co, it) }
                 }.orEmpty()
             } catch (error: CancellationException) {
                 throw error
@@ -1775,7 +1777,8 @@ class Registry {
             }
             LondonBusData.mergeRailArrivals(downstreamByStop.flatMap { (station, paths) ->
                 val destinations = paths.flatten().toSet()
-                val destinationsInOtherDirections = londonRailDestinationsInOtherDirections(route, co, station, direction)
+                val index = londonDestinationsAtStop(route, co, station)
+                val destinationsInOtherDirections = index.otherDirections(direction)
                 val platformGroup = if (co == Operator.ELIZABETH) elizabethStationPlatformGroup(station) else null
                 fun matchesPlatform(arrival: LondonBusData.Arrival): Boolean {
                     if (platformGroup == null) return true
@@ -1789,11 +1792,13 @@ class Registry {
                     station !in throughStops && destinationsInOtherDirections.isEmpty()
                 val arrivals = LondonBusData.getArrivals(
                     route.routeNumber, station, direction, destinations, destinationsInOtherDirections,
-                    showTerminusArrivals = showTerminusArrivals
+                    showTerminusArrivals = showTerminusArrivals, destinationNames = index.stopsByName
                 )
                 if (platformGroup != null) {
                     val departures = withTimeoutOrNull(2_000L) {
-                        LondonBusData.getRailDepartures(route.routeNumber, station, destinations)
+                        LondonBusData.getRailDepartures(
+                            route.routeNumber, station, direction, destinations, destinationsInOtherDirections, index.stopsByName
+                        )
                     }.orEmpty()
                     return@flatMap LondonBusData.mergeRailDepartureSources(arrivals, departures).filter(::matchesPlatform)
                 }
@@ -1803,12 +1808,16 @@ class Registry {
                 if (mode != "LO" && mode != "EL" || matchingArrivals.any { it.expectedArrival >= now }) {
                     return@flatMap matchingArrivals
                 }
-                val departures = LondonBusData.getRailDepartures(route.routeNumber, station, destinations)
+                val departures = LondonBusData.getRailDepartures(
+                    route.routeNumber, station, direction, destinations, destinationsInOtherDirections, index.stopsByName
+                )
                 LondonBusData.mergeRailDepartureSources(matchingArrivals, departures)
             }, DATA?.railSameTrackPlatforms.orEmpty())
         } else if (co === Operator.BUSES) {
             val passes = londonBusStopPasses(route)[stopId].orEmpty()
-            LondonBusData.getBusArrivals(route.routeNumber, stopId, direction, stopIndex, passes)
+            LondonBusData.getBusArrivals(route.routeNumber, stopId, direction, stopIndex, passes) {
+                londonDestinationsAtStop(route, co, it)
+            }
         } else {
             LondonBusData.getArrivals(route.routeNumber, stopId, direction)
         }
@@ -1817,7 +1826,11 @@ class Registry {
                 val paths = downstreamByStop[station].orEmpty()
                 val stationDepartures = if (arrivals.any { it.scheduledDeparture == null }) {
                     withTimeoutOrNull(2_000L) {
-                        LondonBusData.getRailDepartures(route.routeNumber, station, paths.flatten().toSet())
+                        val index = londonDestinationsAtStop(route, co, station)
+                        LondonBusData.getRailDepartures(
+                            route.routeNumber, station, direction, paths.flatten().toSet(),
+                            index.otherDirections(direction), index.stopsByName
+                        )
                     }.orEmpty()
                 } else {
                     emptyList()
@@ -1913,22 +1926,33 @@ class Registry {
             branch in row.branchIds && (row.stopId == stopId || branch in row.mergedStopIds[stopId].orEmpty())
         }
 
-    private fun londonRailDestinationsInOtherDirections(
+    private fun londonDestinationsAtStop(
         route: Route,
         co: Operator,
-        stopId: String,
-        direction: String
-    ): Set<String> = cache("londonRailDestinationsInOtherDirections", DATA?.catalogueVersion, route.routeNumber, co, stopId, direction) {
-        buildSet {
-            for (branch in DATA?.dataSheet?.routeList.orEmpty().values) {
-                if (branch.routeNumber != route.routeNumber || co !in branch.co ||
-                    branch.idBound(co).substringBefore(':') == direction
-                ) continue
-                val stops = branch.stops[co].orEmpty()
-                val index = stops.indexOf(stopId)
-                if (index >= 0) addAll(stops.subList(index + 1, stops.size))
-            }
+        stopId: String
+    ): LondonBusData.DestinationIndex = cache("londonDestinationsAtStop", DATA?.catalogueVersion, route.routeNumber, co, stopId) {
+        val stopsByDirection = mutableMapOf<String, MutableSet<String>>()
+        val stopsByName = mutableMapOf<String, MutableSet<String>>()
+        fun addName(name: String, id: String) {
+            val key = LondonBusData.destinationNameKey(name)
+            if (key.isNotEmpty()) stopsByName.getOrPut(key) { mutableSetOf() }.add(id)
         }
+
+        for (branch in DATA?.dataSheet?.routeList.orEmpty().values) {
+            if (branch.routeNumber != route.routeNumber || co !in branch.co) continue
+            val stops = branch.stops[co].orEmpty()
+            val index = stops.indexOf(stopId)
+            if (index < 0 || index == stops.lastIndex) continue
+            val direction = branch.idBound(co).substringBefore(':')
+            // The first visit's suffix includes the downstream stops for later visits too.
+            val downstream = stops.subList(index + 1, stops.size)
+            stopsByDirection.getOrPut(direction) { mutableSetOf() }.addAll(downstream)
+            for (id in downstream) {
+                getStopById(id)?.let { addName(it.name.en, id) }
+            }
+            addName(branch.dest.en, stops.last())
+        }
+        LondonBusData.DestinationIndex(stopsByDirection, stopsByName)
     }
 
     private fun formatLondonBusArrival(

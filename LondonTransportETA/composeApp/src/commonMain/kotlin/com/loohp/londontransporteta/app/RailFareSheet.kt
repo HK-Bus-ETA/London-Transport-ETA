@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.loohp.londontransporteta.common.utils.currentEpochSeconds
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.compose.PlatformText
+import io.ktor.http.encodeURLQueryComponent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -65,17 +66,54 @@ private enum class RailFarePassenger(val apiValue: String, val label: String) {
     DISABLED_RAILCARD("DisabledPersonsRailcard", "Disabled Persons Railcard")
 }
 
+internal data class RailFareStation(val id: String, val name: String, val crs: String? = null)
+
+internal val heathrowTerminalStopGroups = listOf(
+    setOf("910GHTRWAPT", "940GZZLUHRC"),
+    setOf("910GHTRWTM4", "940GZZLUHR4"),
+    setOf("910GHTRWTM5", "940GZZLUHR5")
+)
+
+private val heathrowFreeTravelStops = heathrowTerminalStopGroups.flatten().toSet() + "940GZZLUHNX"
+
+private fun fareStopId(id: String): String = if (id == "910GCLPHMJ1") "910GCLPHMJC" else id
+
+internal fun railFareSameStation(origin: String, destination: String): Boolean =
+    fareStopId(origin) == fareStopId(destination) ||
+        heathrowTerminalStopGroups.any { origin in it && destination in it }
+
+private fun isFreeHeathrowJourney(origin: String, destination: String): Boolean =
+    !railFareSameStation(origin, destination) &&
+        origin in heathrowFreeTravelStops && destination in heathrowFreeTravelStops
+
 internal class RailFareCache {
     private val entries = linkedMapOf<Pair<String, String>, Pair<Long, List<JsonArray>>>()
+    private val stationIds = mutableMapOf<String, String>()
+
+    suspend fun nationalRailStation(board: NationalRailMapStation): RailFareStation? {
+        board.fareStopId?.takeIf { it.startsWith("910G") }?.let { return RailFareStation(it, board.name, board.crs) }
+        stationIds[board.crs]?.let { return RailFareStation(it, board.name, board.crs) }
+        val hub = "HUB${board.crs}"
+        val id = withTimeoutOrNull(8_000L) {
+            val stop = getJSONResponse<JsonObject>("https://api.tfl.gov.uk/StopPoint/$hub")
+            matchingRailStation(stop?.fareObjects("children").orEmpty(), board.name)?.let { return@withTimeoutOrNull it }
+            val query = board.name.encodeURLQueryComponent()
+            val results = getJSONResponse<JsonObject>("https://api.tfl.gov.uk/StopPoint/Search?modes=national-rail&query=$query")
+            matchingRailStation(results?.fareObjects("matches").orEmpty(), board.name)
+        } ?: return null
+        if (stationIds.size >= 64) stationIds.clear()
+        stationIds[board.crs] = id
+        return RailFareStation(id, board.name, board.crs)
+    }
 
     suspend fun fetch(origin: String, destination: String): List<JsonArray>? = coroutineScope {
-        val key = origin to destination
+        val key = fareStopId(origin) to fareStopId(destination)
         entries[key]?.takeIf { currentEpochSeconds - it.first in 0L until 3600L }?.let { return@coroutineScope it.second }
         val responses = RailFarePassenger.entries.map { passenger ->
             async {
                 withTimeoutOrNull(12_000) {
                     getJSONResponse<JsonArray>(
-                        "https://api.tfl.gov.uk/StopPoint/$origin/FareTo/$destination?passengerType=${passenger.apiValue}"
+                        "https://api.tfl.gov.uk/StopPoint/${key.first}/FareTo/${key.second}?passengerType=${passenger.apiValue}"
                     )
                 }
             }
@@ -88,6 +126,20 @@ internal class RailFareCache {
         entries[key] = currentEpochSeconds to result
         result
     }
+}
+
+internal fun railFareStationNameKey(name: String): String = name.trim().lowercase()
+    .removeSuffix(" national rail station").removeSuffix(" railway station").removeSuffix(" rail station")
+    .removeSuffix(" underground station").removeSuffix(" dlr station")
+    .removePrefix("london ").filter(Char::isLetterOrDigit)
+
+private fun matchingRailStation(stations: List<JsonObject>, name: String): String? {
+    val target = railFareStationNameKey(name)
+    return stations.mapNotNull { station ->
+        val id = station.fareText("id")?.takeIf { it.startsWith("910G") } ?: return@mapNotNull null
+        val label = station.fareText("commonName") ?: station.fareText("name") ?: return@mapNotNull null
+        id.takeIf { railFareStationNameKey(label) == target }
+    }.distinct().singleOrNull()
 }
 
 private data class RailFarePrices(val peak: String?, val offPeak: String?, val paper: String?)
@@ -109,7 +161,10 @@ private fun railFareTables(responses: List<JsonArray>): Map<String, Map<RailFare
                     val ticketType = (ticket["ticketType"] as? JsonObject)?.fareText("type")?.trim()
                     val ticketTime = (ticket["ticketTime"] as? JsonObject)?.fareText("type")?.trim()
                     if (ticketType != type || (time != null && ticketTime != time)) return@firstNotNullOfOrNull null
-                    ticket.fareText("cost")?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0.0 }?.let { "£$it" }
+                    val cost = ticket.fareText("cost") ?: return@firstNotNullOfOrNull null
+                    val amount = cost.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                        ?: return@firstNotNullOfOrNull null
+                    if (amount == 0.0) "£0.00" else "£$cost"
                 }
                 val anytime = price("Pay as you go", "Anytime")
                 tables.getOrPut(condition) { linkedMapOf() }.getOrPut(passenger) {
@@ -140,6 +195,13 @@ internal fun RailFareSheet(
     LaunchedEffect(origin, destination, attempt) {
         loading = true
         tables = cache.fetch(origin, destination)?.let(::railFareTables)
+        if (isFreeHeathrowJourney(origin, destination) && tables.orEmpty().values.none { prices ->
+                prices[RailFarePassenger.ADULT]?.let { it.peak == "£0.00" && it.offPeak == "£0.00" } == true
+            }) {
+            tables = mapOf(
+                "Heathrow free travel" to mapOf(RailFarePassenger.ADULT to RailFarePrices("£0.00", "£0.00", null))
+            ) + tables.orEmpty()
+        }
         loading = false
     }
 

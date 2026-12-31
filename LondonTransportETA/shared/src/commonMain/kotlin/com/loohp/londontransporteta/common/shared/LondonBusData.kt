@@ -93,7 +93,8 @@ internal object LondonBusData {
         direction: String,
         destinations: Set<String>? = null,
         destinationsInOtherDirections: Set<String> = emptySet(),
-        showTerminusArrivals: Boolean = false
+        showTerminusArrivals: Boolean = false,
+        destinationNames: Map<String, Set<String>> = emptyMap()
     ): List<Arrival> {
         val predictions = getLineArrivals(lineId)
         val now = currentEpochSeconds
@@ -104,26 +105,61 @@ internal object LondonBusData {
                     // TfL can predict when a train reaches the terminus before publishing its onward destination.
                     showTerminusArrivals && arrival.destinationId == stopId ->
                         arrival.copy(destination = "Check front of train", via = "")
-                    arrival.matchesDirection(direction, destinations, destinationsInOtherDirections) -> arrival
-                    else -> null
+                    else -> arrival.matchRailDirection(direction, destinations, destinationsInOtherDirections, destinationNames)
                 }
             }.sortedBy { it.expectedArrival }.toList()
     }
 
     data class BusStopPass(val stopIndex: Int, val previousStops: List<String>, val nextStops: List<String>)
 
+    data class DestinationIndex(
+        val stopsByDirection: Map<String, Set<String>>,
+        val stopsByName: Map<String, Set<String>>
+    ) {
+        fun otherDirections(direction: String): Set<String> =
+            stopsByDirection.entries.filter { it.key != direction }.flatMapTo(mutableSetOf()) { it.value }
+    }
+
+    fun destinationNameKey(name: String): String =
+        normalizeLondonRouteSearch(name.replace(londonRailViaSuffix, "").withoutLondonRailStationSuffix())
+
     suspend fun getBusArrivals(
         lineId: String,
         stopId: String,
         direction: String,
         stopIndex: Int,
-        passes: List<BusStopPass>
+        passes: List<BusStopPass>,
+        destinationsAtStop: (String) -> DestinationIndex
     ): List<Arrival> {
-        if (passes.none { it.stopIndex == stopIndex }) return getArrivals(lineId, stopId, direction)
-        val predictions = getLineArrivals(lineId).filter { it.direction == direction }
+        val predictions = getLineArrivals(lineId)
         val now = currentEpochSeconds
-        return filterBusStopPass(predictions, stopId, stopIndex, passes)
+        return filterBusArrivals(predictions, stopId, direction, stopIndex, passes, destinationsAtStop)
             .filter { it.expectedArrival >= now }.sortedBy { it.expectedArrival }
+    }
+
+    internal fun filterBusArrivals(
+        predictions: List<Arrival>,
+        stopId: String,
+        direction: String,
+        stopIndex: Int,
+        passes: List<BusStopPass>,
+        destinationsAtStop: (String) -> DestinationIndex
+    ): List<Arrival> {
+        fun Arrival.matchDirection(): Arrival? = when (this.direction) {
+            direction -> this
+            "inbound", "outbound" -> null
+            else -> matchBusDirection(direction, destinationsAtStop(this.stopId))
+        }
+        val atStop = predictions.filter { it.stopId == stopId }.mapNotNull { it.matchDirection() }
+        if (passes.none { it.stopIndex == stopIndex }) return atStop
+
+        val vehicles = atStop.mapNotNullTo(mutableSetOf()) { it.vehicleId.takeIf(String::isNotEmpty) }
+        // Use the same fallback for nearby predictions that can identify which visit this is.
+        val neighbours = predictions.asSequence()
+            .filter { it.stopId != stopId && it.vehicleId in vehicles }
+            .mapNotNull { it.matchDirection() }
+            .toList()
+        return filterBusStopPass(atStop + neighbours, stopId, stopIndex, passes)
     }
 
     internal fun filterBusStopPass(
@@ -195,9 +231,9 @@ internal object LondonBusData {
         val timeToStation = prediction.optLong("timeToStation", default = -1L)
         return Arrival(
             stopId = prediction.optString("naptanId"),
-            direction = prediction.optString("direction"),
-            destination = prediction.optString("destinationName"),
-            destinationId = prediction.optString("destinationNaptanId"),
+            direction = prediction.predictionText("direction"),
+            destination = prediction.predictionText("destinationName"),
+            destinationId = prediction.predictionText("destinationNaptanId"),
             via = londonRailViaSuffix.find(prediction.optString("towards").trim())
                 ?.groupValues?.get(1)?.trim().orEmpty(),
             platformName = prediction.optString("platformName"),
@@ -218,23 +254,49 @@ internal object LondonBusData {
             normalizeLondonRouteSearch(prediction.optString("stationName").withoutLondonRailStationSuffix())
     }
 
-    private fun Arrival.matchesDirection(
+    private fun JsonObject.predictionText(key: String): String =
+        (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
+    internal fun Arrival.matchBusDirection(direction: String, index: DestinationIndex): Arrival? {
+        if (this.direction == direction) return this
+        if (this.direction == "inbound" || this.direction == "outbound") return null
+        val candidates = if (destinationId.isEmpty()) index.stopsByName[destinationNameKey(destination)].orEmpty()
+            else setOf(destinationId)
+        val possibleDirections = index.stopsByDirection.filterValues { stops -> candidates.any { it in stops } }.keys
+        if (possibleDirections.singleOrNull() != direction) return null
+        return copy(direction = direction, destinationId = candidates.singleOrNull() ?: destinationId)
+    }
+
+    internal fun Arrival.matchRailDirection(
         direction: String,
         destinations: Set<String>?,
-        destinationsInOtherDirections: Set<String>
-    ): Boolean {
-        if (destinations == null) return this.direction == direction
-        if (destinationId.isEmpty()) return destinations.isNotEmpty() && this.direction == direction
-        if (destinationId !in destinations) return false
-        if (destinationId !in destinationsInOtherDirections) return true
+        destinationsInOtherDirections: Set<String>,
+        destinationNames: Map<String, Set<String>>
+    ): Arrival? {
+        if (destinations == null) return takeIf { this.direction == direction }
+        if (destinationId.isEmpty()) {
+            val candidates = destinationNames[destinationNameKey(destination)].orEmpty()
+            if (candidates.isEmpty()) return takeIf { destinations.isNotEmpty() && this.direction == direction }
+            val matching = candidates.filter { it in destinations }
+            if (matching.isEmpty()) return null
+            if (this.direction != direction && candidates.any { it in destinationsInOtherDirections }) return null
+            // A shared label can also identify a different branch in this direction.
+            if (candidates.any { it !in destinations && it !in destinationsInOtherDirections }) return null
+            return copy(destinationId = matching.singleOrNull().orEmpty())
+        }
+        if (destinationId !in destinations) return null
+        if (destinationId !in destinationsInOtherDirections) return this
         // A loop can reach the same destination in either direction. Use TfL's direction when supplied.
         return when (this.direction) {
-            "inbound", "outbound" -> this.direction == direction
-            else -> true
+            "inbound", "outbound" -> takeIf { this.direction == direction }
+            else -> this
         }
     }
 
-    suspend fun getRailDepartures(lineId: String, stopId: String, destinations: Set<String>): List<Arrival> {
+    suspend fun getRailDepartures(
+        lineId: String, stopId: String, direction: String, destinations: Set<String>,
+        destinationsInOtherDirections: Set<String>, destinationNames: Map<String, Set<String>>
+    ): List<Arrival> {
         val line = lineId.lowercase()
         val key = line to stopId
         if (departuresByStation.size >= 128 && key !in departuresByStation) departuresByStation.clear()
@@ -254,8 +316,8 @@ internal object LondonBusData {
                     Arrival(
                         stopId = stopId,
                         direction = "",
-                        destination = row.optString("destinationName"),
-                        destinationId = row.optString("destinationNaptanId"),
+                        destination = row.predictionText("destinationName"),
+                        destinationId = row.predictionText("destinationNaptanId"),
                         via = "",
                         platformName = row.optString("platformName"),
                         expectedArrival = time,
@@ -269,7 +331,7 @@ internal object LondonBusData {
             }
             cache.predictions
         }
-        return predictions.filter { it.destinationId in destinations }
+        return predictions.mapNotNull { it.matchRailDirection(direction, destinations, destinationsInOtherDirections, destinationNames) }
     }
 
     fun railPlatformGroups(labels: List<String>, sharedTracks: List<Set<String>>): Collection<List<String>> {
@@ -354,9 +416,15 @@ internal object LondonBusData {
         val boardingTimes = departures.map { departure ->
             val arrivalTime = departure.estimatedStationArrival ?: departure.expectedArrival
             val platform = departure.platformLabels
+            val destinationName = destinationNameKey(departure.destination)
             val match = confirmedArrivals.indices.filter { index ->
                 val arrival = confirmedArrivals[index]
-                arrival.destinationId == departure.destinationId &&
+                val sameDestination = if (arrival.destinationId.isNotEmpty() && departure.destinationId.isNotEmpty()) {
+                    arrival.destinationId == departure.destinationId
+                } else {
+                    destinationName.isNotEmpty() && destinationNameKey(arrival.destination) == destinationName
+                }
+                sameDestination &&
                     abs(arrival.expectedArrival - arrivalTime) <= 60 &&
                     (platform.isEmpty() || arrival.platformLabels.any(platform::contains))
             }.minByOrNull { abs(confirmedArrivals[it].expectedArrival - arrivalTime) }

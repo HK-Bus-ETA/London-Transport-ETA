@@ -51,9 +51,11 @@ internal actual fun RailGeoBasemap(
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
     nearest: GeoRailStation?,
+    starting: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
-    onStationSelected: (String) -> Unit
+    onStationSelected: (String) -> Unit,
+    onStationLongPressed: (String) -> Unit
 ) {
     val context = LocalContext.current
     val camera = rememberCameraPositionState {
@@ -119,6 +121,25 @@ internal actual fun RailGeoBasemap(
             modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
             cameraPositionState = camera,
             onMapLoaded = { mapLoaded = true },
+            onMapLongClick = { position ->
+                camera.projection?.let { projection ->
+                    val touch = projection.toScreenLocation(position)
+                    val range = with(density) { 24.dp.toPx() }
+                    var closestDistance = range * range
+                    var closest: GeoRailStation? = null
+                    for (station in stations) {
+                        val point = projection.toScreenLocation(station.position)
+                        val dx = (touch.x - point.x).toFloat()
+                        val dy = (touch.y - point.y).toFloat()
+                        val distance = dx * dx + dy * dy
+                        if (distance < closestDistance) {
+                            closestDistance = distance
+                            closest = station
+                        }
+                    }
+                    closest?.let { onStationLongPressed(it.board.crs) }
+                }
+            },
             uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
             properties = mapProperties
         ) {
@@ -172,13 +193,19 @@ internal actual fun RailGeoBasemap(
                 }
             }
         }
-        if (visible && mapLoaded && nearest != null) {
+        if (visible && mapLoaded && (nearest != null || starting != null)) {
+            val pulses = listOf(nearest to nearestRailStationColor, starting to startingRailStationColor)
             val radius = rememberRailStationPulseRadius()
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
-                val point = camera.projection?.toScreenLocation(nearest.position) ?: return@Canvas
-                val center = Offset(point.x.toFloat(), point.y.toFloat())
-                drawCircle(nearestRailStationColor.copy(alpha = RAIL_PULSE_FILL_ALPHA), radius.value.dp.toPx(), center)
-                drawCircle(nearestRailStationColor, radius.value.dp.toPx(), center, style = Stroke(RAIL_PULSE_STROKE.dp.toPx()))
+                val projection = camera.projection ?: return@Canvas
+                val radiusPx = radius.value.dp.toPx()
+                val stroke = Stroke(RAIL_PULSE_STROKE.dp.toPx())
+                for ((station, color) in pulses) {
+                    val point = station?.let { projection.toScreenLocation(it.position) } ?: continue
+                    val center = Offset(point.x.toFloat(), point.y.toFloat())
+                    drawCircle(color.copy(alpha = RAIL_PULSE_FILL_ALPHA), radiusPx, center)
+                    drawCircle(color, radiusPx, center, style = stroke)
+                }
             }
         }
     }

@@ -44,6 +44,7 @@ class MainFirebaseMessagingService: FirebaseMessagingService() {
             }
             "Refresh" -> {
                 val registry = Registry.getInstance(nonActiveAppContext)
+                registry.checkUpdateIfDue(nonActiveAppContext)
                 while (registry.state.value.isProcessing) {
                     TimeUnit.MILLISECONDS.sleep(100)
                 }

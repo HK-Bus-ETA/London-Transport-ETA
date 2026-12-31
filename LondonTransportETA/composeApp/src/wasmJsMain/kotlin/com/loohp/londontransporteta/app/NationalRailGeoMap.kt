@@ -16,10 +16,10 @@ import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.platformBackgroundColor
 
 @JsFun(DRAW_NATIONAL_RAIL_LEAFLET)
-private external fun drawNationalRail(map: JsAny, features: String, onSelect: (String) -> Unit)
+private external fun drawNationalRail(map: JsAny, features: String, onSelect: (String) -> Unit, onLongPress: (String) -> Unit)
 
-@JsFun(SET_NEAREST_RAIL_LEAFLET)
-private external fun updateNearestRailStation(map: JsAny, lat: Double, lng: Double)
+@JsFun(SET_RAIL_PULSE_LEAFLET)
+private external fun updateRailStationPulse(map: JsAny, slot: String, lat: Double, lng: Double, color: String)
 
 @JsFun("(map, lat, lng) => map.flyTo([lat, lng], Math.max(14, map.getZoom()), {duration: 0.5})")
 private external fun panNationalRail(map: JsAny, lat: Double, lng: Double)
@@ -30,25 +30,30 @@ internal actual fun RailGeoBasemap(
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
     nearest: GeoRailStation?,
+    starting: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
-    onStationSelected: (String) -> Unit
+    onStationSelected: (String) -> Unit,
+    onStationLongPressed: (String) -> Unit
 ) {
     val shouldHide by ScreenState.hasInterruptElement.collectAsStateMultiplatform()
     val dark = Shared.theme.isDarkMode
     val background = platformBackgroundColor.toArgb()
     val map = rememberWebMap(dark, background) {}
     val selected = rememberUpdatedState(onStationSelected)
+    val longPressed = rememberUpdatedState(onStationLongPressed)
     var appliedPan by remember(map) { mutableStateOf<RailMapPan?>(null) }
     val features = rememberLeafletRailFeatures(data, visibleOperators, stations)
     LaunchedEffect(map) { map.enableNationalRail() }
     LaunchedEffect(map, dark, background) { map.reloadTiles(dark, background) }
     LaunchedEffect(map, features) {
-        drawNationalRail(map.map, features) { selected.value(it) }
+        drawNationalRail(map.map, features, { selected.value(it) }, { longPressed.value(it) })
     }
-    LaunchedEffect(map, nearest, visible, shouldHide) {
-        val station = nearest.takeIf { visible && !shouldHide }
-        updateNearestRailStation(map.map, station?.lat ?: Double.NaN, station?.lng ?: Double.NaN)
+    LaunchedEffect(map, nearest, starting, visible, shouldHide) {
+        val blue = nearest.takeIf { visible && !shouldHide }
+        val green = starting.takeIf { visible && !shouldHide }
+        updateRailStationPulse(map.map, "nearestRailPulse", blue?.lat ?: Double.NaN, blue?.lng ?: Double.NaN, NEAREST_RAIL_STATION_COLOR_CSS)
+        updateRailStationPulse(map.map, "startingRailPulse", green?.lat ?: Double.NaN, green?.lng ?: Double.NaN, STARTING_RAIL_STATION_COLOR_CSS)
     }
     LaunchedEffect(map, visible, shouldHide) {
         map.setRailVisible(visible && !shouldHide)

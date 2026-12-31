@@ -78,6 +78,7 @@ import com.loohp.londontransporteta.utils.getGPSLocation
 import com.loohp.londontransporteta.utils.lastLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import londontransporteta.composeapp.generated.resources.Res
@@ -120,8 +121,10 @@ internal data class GeoRailStation(
 
 internal data class RailMapPan(val sequence: Int, val station: GeoRailStation)
 
-private const val NEAREST_STATION_COLOR_HEX = 0x199FFF
-internal val nearestRailStationColor = Color(0xFF000000 or NEAREST_STATION_COLOR_HEX.toLong())
+internal const val NEAREST_RAIL_STATION_COLOR_CSS = "#199fff"
+internal const val STARTING_RAIL_STATION_COLOR_CSS = "#53ff19"
+internal val nearestRailStationColor = Color(0xFF199FFF)
+internal val startingRailStationColor = Color(0xFF53FF19)
 internal const val RAIL_PULSE_MIN_RADIUS = 30
 internal const val RAIL_PULSE_MAX_RADIUS = 42
 internal const val RAIL_PULSE_DURATION_MS = 1000
@@ -158,17 +161,28 @@ internal expect fun RailGeoBasemap(
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
     nearest: GeoRailStation?,
+    starting: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
-    onStationSelected: (String) -> Unit
+    onStationSelected: (String) -> Unit,
+    onStationLongPressed: (String) -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolean, quickActionSignal: Signal) {
     val testMode by Shared.useExperimentalData.collectAsState()
+    var fareOriginId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fareOriginName by rememberSaveable { mutableStateOf<String?>(null) }
+    var fareOriginCrs by rememberSaveable { mutableStateOf<String?>(null) }
+    val fareOrigin = fareOriginId?.let { RailFareStation(it, fareOriginName ?: it, fareOriginCrs) }
+    val setFareOrigin: (RailFareStation) -> Unit = {
+        fareOriginId = it.id
+        fareOriginName = it.name
+        fareOriginCrs = it.crs
+    }
     if (!testMode) {
-        TubeMapInterface(instance, isOnPage)
+        TubeMapInterface(instance, isOnPage, fareOrigin, setFareOrigin)
         return
     }
 
@@ -205,8 +219,8 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
         }
         Box(Modifier.weight(1F).fillMaxWidth()) {
             stateHolder.SaveableStateProvider(selected) {
-                if (selected == 0) TubeMapInterface(instance, isOnPage)
-                else NationalRailGeoMap(instance, isOnPage)
+                if (selected == 0) TubeMapInterface(instance, isOnPage, fareOrigin, setFareOrigin)
+                else NationalRailGeoMap(instance, isOnPage, fareOrigin, setFareOrigin)
             }
         }
     }
@@ -214,7 +228,10 @@ internal fun LondonRailMapInterface(instance: AppActiveContext, isOnPage: Boolea
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NationalRailGeoMap(instance: AppActiveContext, isOnPage: Boolean) {
+private fun NationalRailGeoMap(
+    instance: AppActiveContext, isOnPage: Boolean, fareOrigin: RailFareStation?,
+    setFareOrigin: (RailFareStation) -> Unit
+) {
     val preferences by Shared.railMapPreferences.collectAsState()
     val registry = remember(instance) { Registry.getInstance(instance) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
@@ -224,6 +241,8 @@ private fun NationalRailGeoMap(instance: AppActiveContext, isOnPage: Boolean) {
     var data by remember { mutableStateOf<GeoRailMap?>(null) }
     var unavailable by remember { mutableStateOf(false) }
     var selectedStation by rememberSaveable { mutableStateOf<String?>(null) }
+    var startingRequest by remember { mutableStateOf<String?>(null) }
+    val fareCache = remember { RailFareCache() }
     var showOperators by rememberSaveable { mutableStateOf(false) }
     var appActive by remember { mutableStateOf(true) }
     RestartEffect { appActive = true }
@@ -270,10 +289,42 @@ private fun NationalRailGeoMap(instance: AppActiveContext, isOnPage: Boolean) {
                 .minByOrNull { Coordinates(it.lat, it.lng).distance(position) }
         }
     }
+    val starting = remember(fareOrigin, mapData) {
+        fareOrigin?.let { origin ->
+            val nameKey = railFareStationNameKey(origin.name)
+            mapData.stations.firstOrNull { it.board.crs == origin.crs }
+                ?: mapData.stations.firstOrNull { it.board.fareStopId?.let { id -> railFareSameStation(origin.id, id) } == true }
+                ?: mapData.stations.singleOrNull { railFareStationNameKey(it.board.name) == nameKey }
+        }
+    }
+    LaunchedEffect(startingRequest, isOnPage) {
+        val board = mapData.stations.firstOrNull { it.board.crs == startingRequest }?.board
+        if (board != null && isOnPage) {
+            val origin = fareCache.nationalRailStation(board)
+            ensureActive()
+            origin?.let(setFareOrigin)
+            startingRequest = null
+        } else if (!isOnPage) {
+            startingRequest = null
+        }
+    }
     val station = visibleStations.firstOrNull { it.board.crs == selectedStation }
     val mapVisible = isOnPage && !showOperators && !showSearch && station == null
     val map: @Composable () -> Unit = {
-        RailGeoBasemap(mapData, visibleOperators, visibleStations, nearest.takeIf { appActive }, pan, mapVisible) { selectedStation = it }
+        RailGeoBasemap(
+            data = mapData,
+            visibleOperators = visibleOperators,
+            stations = visibleStations,
+            nearest = nearest.takeIf { appActive && it != starting },
+            starting = starting?.takeIf(visibleStations::contains),
+            pan = pan,
+            visible = mapVisible,
+            onStationSelected = {
+                startingRequest = null
+                selectedStation = it
+            },
+            onStationLongPressed = { startingRequest = it }
+        )
     }
     val controls: @Composable (Modifier) -> Unit = { modifier ->
         Row(
@@ -311,6 +362,8 @@ private fun NationalRailGeoMap(instance: AppActiveContext, isOnPage: Boolean) {
         NationalRailGeoStationSheet(
             instance, board.copy(location = board.location ?: Coordinates(station.lat, station.lng)),
             active = isOnPage && appActive,
+            fareOrigin = fareOrigin,
+            setStarting = setFareOrigin,
             dismiss = { selectedStation = null }
         )
     }
@@ -457,7 +510,8 @@ private fun GeoRailMap.withBundledDetails(bundled: GeoRailMap?): GeoRailMap {
                 lng = if (olderGeometry) stored.lng else station.lng,
                 board = board.copy(
                     stationInfo = board.stationInfo ?: stored.board.stationInfo,
-                    stepFreeCategory = board.stepFreeCategory ?: stored.board.stepFreeCategory
+                    stepFreeCategory = board.stepFreeCategory ?: stored.board.stepFreeCategory,
+                    fareStopId = board.fareStopId ?: stored.board.fareStopId
                 ).withPayAsYouGoFallback(stored.board)
             )
         }
@@ -558,7 +612,7 @@ internal fun rememberLeafletRailFeatures(
 }
 
 internal const val DRAW_NATIONAL_RAIL_LEAFLET = """
-(map, features, onSelect) => {
+(map, features, onSelect, onLongPress) => {
     const data = JSON.parse(features);
     if (!map.nationalRailFeatures) {
         const layer = L.layerGroup().addTo(map);
@@ -603,22 +657,27 @@ internal const val DRAW_NATIONAL_RAIL_LEAFLET = """
         }).addTo(rail.layer);
         marker.bindTooltip(label, {direction: 'right', offset: [7, 0], permanent: true});
         marker.on('click', () => onSelect(code));
+        marker.on('contextmenu', event => {
+            if (event.originalEvent) L.DomEvent.preventDefault(event.originalEvent);
+            onLongPress(code);
+        });
         return {marker, name};
     });
     rail.updateLabels();
 }
 """
 
-internal const val SET_NEAREST_RAIL_LEAFLET = """
-(map, lat, lng) => {
-    if (map.nearestRailPulse) {
-        map.nearestRailPulse.remove();
-        map.nearestRailPulse = null;
+internal const val SET_RAIL_PULSE_LEAFLET = """
+(map, slot, lat, lng, color) => {
+    const current = map[slot];
+    if (current && Number.isFinite(lat) && Number.isFinite(lng) && current.getLatLng().equals([lat, lng])) return;
+    if (current) {
+        current.remove();
+        map[slot] = null;
     }
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    const color = '#199fff';
     const icon = L.divIcon({
-        className: 'national-rail-nearest-station',
+        className: 'national-rail-station-pulse',
         iconSize: [90, 90],
         iconAnchor: [45, 45],
         html: '<svg viewBox="0 0 90 90" width="90" height="90" aria-hidden="true">' +
@@ -627,7 +686,7 @@ internal const val SET_NEAREST_RAIL_LEAFLET = """
             '<animate attributeName="r" values="$RAIL_PULSE_MIN_RADIUS;$RAIL_PULSE_MAX_RADIUS;$RAIL_PULSE_MIN_RADIUS"' +
             ' dur="2s" repeatCount="indefinite"/></circle></svg>'
     });
-    map.nearestRailPulse = L.marker([lat, lng], {
+    map[slot] = L.marker([lat, lng], {
         icon, interactive: false, keyboard: false
     }).addTo(map);
 }

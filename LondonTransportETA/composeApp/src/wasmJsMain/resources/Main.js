@@ -28,6 +28,15 @@ function setDownloadAppSheetVisible(isApple, visible, forceDarkMode, wasmSupport
     } else if (darkMode != undefined) {
         document.getElementById("download-app").classList.remove("dark-modal-bottom-sheet");
     }
+    const appStore = "https://apps.apple.com/app/id6842063073";
+    const googlePlay = "https://play.google.com/store/apps/details?id=com.loohp.londontransporteta";
+    const storeBanner = document.getElementById("store-banner");
+    const alternateStore = document.getElementById("store-alt");
+    document.getElementById("store-url").href = isApple ? appStore : googlePlay;
+    storeBanner.src = isApple ? "appstore.png" : "googleplay.png";
+    storeBanner.alt = isApple ? "Download on the App Store" : "Download on Google Play";
+    alternateStore.href = isApple ? googlePlay : appStore;
+    alternateStore.textContent = isApple ? "Or download on Google Play" : "Or download on the App Store";
     if (wasmSupported === true) {
         document.getElementById("continue-button").innerHTML = "Continue in Browser";
         document.getElementById("continue-button").disabled = false;
@@ -45,9 +54,13 @@ function setDownloadAppSheetVisible(isApple, visible, forceDarkMode, wasmSupport
         document.getElementById("download-app").style.display = "";
     } else {
         document.getElementById("download-app-backdrop").classList.remove("modal-backdrop-shown");
-        setTimeout(() => document.getElementById("download-app-backdrop").style.display = "none", 200);
         document.getElementById("download-app").classList.remove("modal-bottom-sheet-shown");
-        setTimeout(() => document.getElementById("download-app").style.display = "none", 200);
+        setTimeout(() => {
+            if (!isDownloadAppSheetVisible()) {
+                document.getElementById("download-app-backdrop").style.display = "none";
+                document.getElementById("download-app").style.display = "none";
+            }
+        }, 200);
     }
 }
 
@@ -61,11 +74,12 @@ function isAppleDevice() {
 }
 
 function isMobileDevice() {
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
 function isStandaloneApp() {
-    return window.matchMedia('(display-mode: standalone)').matches;
+    return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 }
 
 function setThemeColor(color, useDarkTheme) {

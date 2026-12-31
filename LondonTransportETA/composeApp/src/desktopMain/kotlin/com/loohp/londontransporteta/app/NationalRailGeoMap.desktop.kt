@@ -33,9 +33,11 @@ internal actual fun RailGeoBasemap(
     visibleOperators: Set<String>,
     stations: List<GeoRailStation>,
     nearest: GeoRailStation?,
+    starting: GeoRailStation?,
     pan: RailMapPan?,
     visible: Boolean,
-    onStationSelected: (String) -> Unit
+    onStationSelected: (String) -> Unit,
+    onStationLongPressed: (String) -> Unit
 ) {
     KCEFWebContainer {
         val shouldHide by ScreenState.hasInterruptElement.collectAsStateMultiplatform()
@@ -44,6 +46,7 @@ internal actual fun RailGeoBasemap(
         val navigator = rememberWebViewNavigator()
         val bridge = rememberWebViewJsBridge()
         val stationSelected = rememberUpdatedState(onStationSelected)
+        val stationLongPressed = rememberUpdatedState(onStationLongPressed)
         val scope = rememberCoroutineScope()
         val features = rememberLeafletRailFeatures(data, visibleOperators, stations)
         val dark = Shared.theme.isDarkMode
@@ -53,6 +56,14 @@ internal actual fun RailGeoBasemap(
                 override fun methodName(): String = "SelectRailStation"
                 override fun handle(message: JsMessage, navigator: WebViewNavigator?, callback: (String) -> Unit) {
                     scope.launch { stationSelected.value(message.params) }
+                }
+            })
+        }
+        LaunchedEffect(bridge) {
+            bridge.register(object : IJsMessageHandler {
+                override fun methodName(): String = "SetRailStartingStation"
+                override fun handle(message: JsMessage, navigator: WebViewNavigator?, callback: (String) -> Unit) {
+                    scope.launch { stationLongPressed.value(message.params) }
                 }
             })
         }
@@ -72,16 +83,22 @@ internal actual fun RailGeoBasemap(
             if (state.loadingState == LoadingState.Finished) {
                 navigator.evaluateJavaScript("""
                     ($DRAW_NATIONAL_RAIL_LEAFLET)(map, ${Json.encodeToString(features)},
-                        code => window.kmpJsBridge.callNative("SelectRailStation", code, null));
+                        code => window.kmpJsBridge.callNative("SelectRailStation", code, null),
+                        code => window.kmpJsBridge.callNative("SetRailStartingStation", code, null));
                 """.trimIndent())
             }
         }
-        LaunchedEffect(state.loadingState, nearest, visible, shouldHide) {
+        LaunchedEffect(state.loadingState, nearest, starting, visible, shouldHide) {
             if (state.loadingState == LoadingState.Finished) {
-                val station = nearest.takeIf { visible && !shouldHide }
-                navigator.evaluateJavaScript(
-                    "($SET_NEAREST_RAIL_LEAFLET)(map, ${station?.lat ?: "NaN"}, ${station?.lng ?: "NaN"});"
-                )
+                val blue = nearest.takeIf { visible && !shouldHide }
+                val green = starting.takeIf { visible && !shouldHide }
+                navigator.evaluateJavaScript("""
+                    {
+                    const updateRailPulse = $SET_RAIL_PULSE_LEAFLET;
+                    updateRailPulse(map, 'nearestRailPulse', ${blue?.lat ?: "NaN"}, ${blue?.lng ?: "NaN"}, '$NEAREST_RAIL_STATION_COLOR_CSS');
+                    updateRailPulse(map, 'startingRailPulse', ${green?.lat ?: "NaN"}, ${green?.lng ?: "NaN"}, '$STARTING_RAIL_STATION_COLOR_CSS');
+                    }
+                """.trimIndent())
             }
         }
         LaunchedEffect(state.loadingState, pan, visible) {

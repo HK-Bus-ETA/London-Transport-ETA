@@ -214,6 +214,7 @@ body {
     text-align: center;
     text-decoration: none;
     display: inline-block;
+    font-family: inherit;
     font-size: 17px;
     padding: 2px 25px;
     border-radius: 50vw;

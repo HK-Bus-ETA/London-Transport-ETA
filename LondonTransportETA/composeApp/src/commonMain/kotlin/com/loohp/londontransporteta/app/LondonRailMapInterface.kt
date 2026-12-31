@@ -123,6 +123,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -238,11 +239,6 @@ private val viewBoxOrigin = Offset(-40.5F, -120.5F)
 private val centralLondon = Offset(1240F, 610F) - viewBoxOrigin
 private const val PADDINGTON_HAMMERSMITH_CITY = "940GZZLUPAH"
 private val paddingtonMainStopIds = setOf("940GZZLUPAC", "910GPADTLL", "910GPADTON")
-private val heathrowTerminalStopGroups = listOf(
-    setOf("910GHTRWAPT", "940GZZLUHRC"), // Terminals 2 & 3
-    setOf("910GHTRWTM4", "940GZZLUHR4"),
-    setOf("910GHTRWTM5", "940GZZLUHR5")
-)
 
 @Serializable
 private data class RailMapIndex(
@@ -507,7 +503,10 @@ private fun constrainPan(pan: Offset, size: IntSize, zoom: Float, bottomClearanc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
+internal fun TubeMapInterface(
+    instance: AppActiveContext, isOnPage: Boolean, fareOrigin: RailFareStation?,
+    setFareOrigin: (RailFareStation) -> Unit
+) {
     var index by remember { mutableStateOf<RailMapIndex?>(null) }
     var bundledStationInfo by remember { mutableStateOf<Map<String, RailStationInfo>>(emptyMap()) }
     var bundledNationalRailStations by remember { mutableStateOf(NationalRailMapStations()) }
@@ -579,7 +578,6 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     }
     var pan by rememberSaveable(stateSaver = mapPanSaver) { mutableStateOf(Offset.Zero) }
     var station by remember { mutableStateOf<RailMapStation?>(null) }
-    var startingStationId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSelectedLine by rememberSaveable { mutableStateOf<String?>(null) }
     val fareStopIds = remember(instance) {
         Registry.getInstance(instance).getRouteList().values.flatMapTo(mutableSetOf()) { route ->
@@ -587,8 +585,12 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
             if (operator != null && operator.isRail && operator != Operator.TRAM) route.stops[operator].orEmpty() else emptyList()
         }
     }
-    val fareOrigin = startingStationId?.takeIf(fareStopIds::contains)
-    val startingStation = index?.stations?.firstOrNull { fareOrigin in it.ids }
+    val originId = fareOrigin?.id
+    val startingStation = index?.stations?.firstOrNull { originId in it.ids }
+    fun startFareAt(id: String) {
+        val name = Registry.getInstance(instance).getStopById(id)?.name?.en ?: id
+        setFareOrigin(RailFareStation(id, name))
+    }
     val location = rememberRailMapLocation(instance, isOnPage && appActive)
     var located by rememberSaveable { mutableStateOf(false) }
     val nearest = remember(index, location, instance) {
@@ -780,7 +782,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
     LaunchedEffect(nearest) {
         if (nearest != null && !located) {
             located = true
-            if (fareOrigin == null) startingStationId = nearest.ids.firstOrNull(fareStopIds::contains)
+            if (fareOrigin == null) nearest.ids.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
         }
     }
     LaunchedEffect(isOnPage) {
@@ -931,7 +933,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                             }
                         },
                         onLongPress = { tap ->
-                            stationAt(tap)?.ids?.firstOrNull(fareStopIds::contains)?.let { startingStationId = it }
+                            stationAt(tap)?.ids?.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
                         }
                     )
                 }
@@ -961,7 +963,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
                         drawCircle(color, radius = radius, center = item.markerPosition, style = Stroke(RAIL_PULSE_STROKE.dp.toPx() / scale))
                     }
                     nearest?.takeUnless { it == startingStation }?.let { marker(it, nearestRailStationColor) }
-                    startingStation?.let { marker(it, Color(0xFF53FF19)) }
+                    startingStation?.let { marker(it, startingRailStationColor) }
                     searchedStation?.takeUnless { it == startingStation || it == nearest }
                         ?.let { marker(it, Color(0xFF8242C1)) }
                 }
@@ -1064,8 +1066,8 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
         RailMapStationSheet(
             instance, popupStation, nearbyIds, status,
             when {
-                isPaddingtonMain -> fareOrigin in paddingtonMainStopIds
-                heathrowStopIds != null -> fareOrigin in heathrowStopIds
+                isPaddingtonMain -> originId in paddingtonMainStopIds
+                heathrowStopIds != null -> originId in heathrowStopIds
                 else -> startingStation == selected
             },
             night = night,
@@ -1084,7 +1086,7 @@ internal fun TubeMapInterface(instance: AppActiveContext, isOnPage: Boolean) {
             appActive = appActive,
             lastSelectedLine = lastSelectedLine,
             onLineSelected = { lastSelectedLine = it },
-            setStarting = { startingStationId = it },
+            setStarting = setFareOrigin,
             openStatus = { line, outsideHours ->
                 showStation = false
                 noticeLine = line
@@ -1243,6 +1245,8 @@ internal fun NationalRailGeoStationSheet(
     instance: AppActiveContext,
     board: NationalRailMapStation,
     active: Boolean,
+    fareOrigin: RailFareStation?,
+    setStarting: (RailFareStation) -> Unit,
     dismiss: () -> Unit
 ) {
     val station = remember(board.crs) { RailMapStation(0F, 0F, emptyList()) }
@@ -1259,7 +1263,7 @@ internal fun NationalRailGeoStationSheet(
         stationNightLines = emptySet(),
         bundledStationInfo = emptyMap(),
         nationalRailBoards = listOf(board),
-        fareOrigin = null,
+        fareOrigin = fareOrigin,
         fareStopIds = emptySet(),
         railFareCache = remember { RailFareCache() },
         stationDataCache = stationDataCache,
@@ -1267,7 +1271,7 @@ internal fun NationalRailGeoStationSheet(
         appActive = active,
         lastSelectedLine = NATIONAL_RAIL_TAB,
         onLineSelected = {},
-        setStarting = {},
+        setStarting = setStarting,
         openStatus = { _, _ -> },
         dismiss = dismiss
     )
@@ -1285,7 +1289,7 @@ private fun RailMapStationSheet(
     stationNightLines: Set<String>,
     bundledStationInfo: Map<String, RailStationInfo>,
     nationalRailBoards: List<NationalRailMapStation>,
-    fareOrigin: String?,
+    fareOrigin: RailFareStation?,
     fareStopIds: Set<String>,
     railFareCache: RailFareCache,
     stationDataCache: RailStationDataCache,
@@ -1293,7 +1297,7 @@ private fun RailMapStationSheet(
     appActive: Boolean,
     lastSelectedLine: String?,
     onLineSelected: (String) -> Unit,
-    setStarting: (String) -> Unit,
+    setStarting: (RailFareStation) -> Unit,
     openStatus: (String, Boolean) -> Unit,
     dismiss: () -> Unit
 ) {
@@ -1355,7 +1359,12 @@ private fun RailMapStationSheet(
             ?: selectedStopIds.firstOrNull()
             ?: station.ids.firstOrNull(fareStopIds::contains)
     }
-    var showFares by rememberSaveable(fareOrigin, fareDestination) { mutableStateOf(false) }
+    var shownFareId by rememberSaveable(station, fareOrigin) { mutableStateOf<String?>(null) }
+    var shownFareName by rememberSaveable(station, fareOrigin) { mutableStateOf<String?>(null) }
+    fun showFaresFor(destination: RailFareStation) {
+        shownFareId = destination.id
+        shownFareName = destination.name
+    }
     var stationPanel by rememberSaveable(station) { mutableStateOf<RailStationPanel?>(null) }
     val stationDataIds = remember(station.ids) {
         station.ids.toSet() + elizabethSurfaceToThroughStation.entries
@@ -1367,13 +1376,14 @@ private fun RailMapStationSheet(
         onDismissRequest = dismiss,
         sheetState = rememberPlatformModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
-        if (showFares && fareOrigin != null && fareDestination != null) {
+        val shownDestination = shownFareId
+        if (fareOrigin != null && shownDestination != null) {
             RailFareSheet(
-                fareOrigin, fareDestination,
-                stops[fareOrigin]?.name?.en ?: fareOrigin,
-                stops[fareDestination]?.name?.en ?: name,
+                fareOrigin.id, shownDestination,
+                fareOrigin.name,
+                shownFareName ?: name,
                 railFareCache,
-                back = { showFares = false }
+                back = { shownFareId = null }
             )
             return@PlatformModalBottomSheet
         }
@@ -1462,6 +1472,11 @@ private fun RailMapStationSheet(
                     if (group == null) {
                         if (nationalRailBoards.isNotEmpty()) {
                             NationalRailStationDepartures(nationalRailBoards, appActive && pager.currentPage == page) { board ->
+                                val fareStation by key(board.crs) {
+                                    produceState<RailFareStation?>(null, board, pager.currentPage == page) {
+                                        if (pager.currentPage == page) value = railFareCache.nationalRailStation(board)
+                                    }
+                                }
                                 val publishedInfo = board.stationInfo ?: RailStationInfo()
                                 val zones = publishedInfo.fareZones.ifEmpty {
                                     station.ids.flatMap { id ->
@@ -1479,6 +1494,14 @@ private fun RailMapStationSheet(
                                         Modifier.fillMaxWidth().padding(top = 24.dp, start = 8.dp, end = 8.dp),
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
+                                        fareStation?.let { destination ->
+                                            RailMapFareButtons(
+                                                destination, fareOrigin,
+                                                isStarting = fareOrigin?.let { railFareSameStation(it.id, destination.id) } == true,
+                                                setStarting = setStarting,
+                                                showFares = ::showFaresFor
+                                            )
+                                        }
                                         NationalRailStationLinks(instance, board)
                                         (board.location ?: stop?.location)?.let { location ->
                                             RailMapOptionButton(
@@ -1547,22 +1570,10 @@ private fun RailMapStationSheet(
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 if (fareDestination != null) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        RailMapOptionButton(
-                                            onClick = { setStarting(fareDestination) },
-                                            enabled = !isStarting,
-                                            modifier = Modifier.weight(1F),
-                                            icon = PlatformIcons.Outlined.Start,
-                                            title = if (isStarting) "Starting Station" else "Set Starting Station"
-                                        )
-                                        RailMapOptionButton(
-                                            onClick = { showFares = true },
-                                            enabled = fareOrigin != null && !isStarting && fareOrigin != fareDestination,
-                                            modifier = Modifier.weight(1F),
-                                            icon = PlatformIcons.Outlined.Paid,
-                                            title = "Fares"
-                                        )
-                                    }
+                                    RailMapFareButtons(
+                                        RailFareStation(fareDestination, stops[fareDestination]?.name?.en ?: name),
+                                        fareOrigin, isStarting, setStarting, ::showFaresFor
+                                    )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     RailMapOptionButton(
@@ -1949,13 +1960,46 @@ internal fun RailMapDepartureHeading(
 }
 
 @Composable
+private fun RailMapFareButtons(
+    destination: RailFareStation,
+    origin: RailFareStation?,
+    isStarting: Boolean,
+    setStarting: (RailFareStation) -> Unit,
+    showFares: (RailFareStation) -> Unit
+) {
+    val currentIsOrigin = isStarting || origin?.let { railFareSameStation(it.id, destination.id) } == true
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        RailMapOptionButton(
+            onClick = { setStarting(destination) },
+            enabled = !currentIsOrigin,
+            modifier = Modifier.weight(1F),
+            icon = PlatformIcons.Outlined.Start,
+            title = if (currentIsOrigin) "Starting Station" else "Set Starting Station"
+        )
+        RailMapOptionButton(
+            onClick = { showFares(destination) },
+            enabled = origin != null && !currentIsOrigin,
+            modifier = Modifier.weight(1F),
+            icon = PlatformIcons.Outlined.Paid,
+            title = "Fares",
+            subtitle = when {
+                origin == null -> "Set a starting station first"
+                currentIsOrigin -> "This is your starting station"
+                else -> null
+            }
+        )
+    }
+}
+
+@Composable
 private fun RailMapOptionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: Painter,
     iconColor: Color? = null,
-    title: String
+    title: String,
+    subtitle: String? = null
 ) {
     PlatformButton(
         onClick = onClick,
@@ -1981,6 +2025,9 @@ private fun RailMapOptionButton(
                 verticalArrangement = Arrangement.Center
             ) {
                 PlatformText(fontSize = 13.sp, textAlign = TextAlign.Center, text = title)
+                if (subtitle != null) {
+                    PlatformText(fontSize = 11.sp, textAlign = TextAlign.Center, text = subtitle)
+                }
             }
         }
     }

@@ -98,7 +98,8 @@ internal data class NationalRailMapStation(
     val corridorGrouping: Boolean = false,
     val oysterPayAsYouGo: Boolean? = null,
     val contactlessPayAsYouGo: Boolean? = null,
-    val directionOrder: List<String> = emptyList()
+    val directionOrder: List<String> = emptyList(),
+    val fareStopId: String? = null
 ) {
     fun withPayAsYouGoFallback(stored: NationalRailMapStation?): NationalRailMapStation {
         if (stored == null || (stored.oysterPayAsYouGo == null && stored.contactlessPayAsYouGo == null)) return this
@@ -144,14 +145,8 @@ private fun Departure.direction(station: NationalRailMapStation): String {
     }
     val named = codes.firstNotNullOfOrNull(station.directions::get)
     if (named != null) return named
-    val inferred = codes.mapNotNull(station.fallbackDirections::get).distinct().singleOrNull()
-    if (inferred != null) return inferred
-    return when {
-        codes.isEmpty() -> OTHER_DIRECTION
-        station.towardsLondon && codes.any(centralLondonCallingCodes::contains) -> CENTRAL_DIRECTION
-        station.towardsLondon && directCalls.isNotEmpty() -> AWAY_DIRECTION
-        else -> OTHER_DIRECTION
-    }
+    if (station.towardsLondon && codes.any(centralLondonCallingCodes::contains)) return CENTRAL_DIRECTION
+    return codes.mapNotNull(station.fallbackDirections::get).distinct().singleOrNull() ?: OTHER_DIRECTION
 }
 
 private fun String?.asRailTime(): LocalTime? =

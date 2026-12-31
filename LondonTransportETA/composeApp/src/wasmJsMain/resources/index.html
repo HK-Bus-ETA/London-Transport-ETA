@@ -66,9 +66,22 @@
         <p class="splash-bottom">Loading…</p>
     </div>
     <div id="download-app-backdrop" class="modal-backdrop" style="display: none;"></div>
-    <div id="download-app" class="modal-bottom-sheet" style="display: none;">
+    <div id="download-app" class="modal-bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="download-app-title" style="display: none;">
         <div class="modal-content">
-            <button id="continue-button" class="continue-button" onclick="setDownloadAppSheetVisible(false, false);" style="margin-bottom: 10px;">
+            <p id="download-app-title" style="font-size: 21px;">Download the London Transport ETA app!</p>
+            <p style="font-size: 12px;">Android / iOS / Apple Silicon Mac / Wear OS / watchOS</p>
+            <img src="icon_full_smaller.png" style="width: 150px; margin: 10px;" alt="London Transport ETA">
+            <br>
+            <a href="https://play.google.com/store/apps/details?id=com.loohp.londontransporteta" target="_blank" rel="noopener" id="store-url" style="margin: 15px;">
+                <img id="store-banner" class="hover-lighten" src="googleplay.png" style="height: 60px;" alt="Download on Google Play">
+            </a>
+            <br>
+            <p style="font-size: 12px; text-decoration: underline; margin-bottom: 20px;">
+                <a href="https://apps.apple.com/app/id6842063073" target="_blank" rel="noopener" id="store-alt" class="hover-lighten">
+                    Or download on the App Store
+                </a>
+            </p>
+            <button id="continue-button" class="continue-button" onclick="setDownloadAppSheetVisible(isAppleDevice(), false);" style="margin-bottom: 10px;" disabled>
                 Checking your browser
             </button>
         </div>
