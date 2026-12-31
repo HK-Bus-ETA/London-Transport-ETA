@@ -256,10 +256,32 @@ private data class RailMapStation(
     val y: Float,
     val ids: List<String>,
     val targets: List<Float> = emptyList(),
-    val markerCenter: List<Float> = emptyList()
+    val markerCenter: List<Float> = emptyList(),
+    val accessAreaIds: List<String> = emptyList()
 ) {
     val position get() = Offset(x, y) - viewBoxOrigin
     val markerPosition get() = if (markerCenter.size == 2) Offset(markerCenter[0], markerCenter[1]) - viewBoxOrigin else position
+    val lookupIds get() = ids + accessAreaIds
+}
+
+private fun RailMapIndex.withAccessAreaAliases(routeStopIds: Set<String>): RailMapIndex {
+    val mappedIds = stations.flatMapTo(mutableSetOf()) { it.ids }
+    val stationIds = mappedIds.filter { it.startsWith("910G") }
+    val aliases = routeStopIds.asSequence()
+        .filter { it.startsWith("9100") && it !in mappedIds }
+        .mapNotNull { accessAreaId ->
+            // TfL can list a rail access area in route sequences in place of the station.
+            val area = accessAreaId.removePrefix("9100")
+            val stationId = stationIds.singleOrNull { id ->
+                val stem = id.removePrefix("910G")
+                val suffix = area.removePrefix(stem)
+                suffix != area && suffix.isNotEmpty() && suffix.all(Char::isDigit)
+            }
+            stationId?.let { it to accessAreaId }
+        }.groupBy({ it.first }, { it.second })
+    return copy(stations = stations.map { station ->
+        station.copy(accessAreaIds = station.ids.flatMap { aliases[it].orEmpty() })
+    })
 }
 
 @Serializable
@@ -586,7 +608,7 @@ internal fun TubeMapInterface(
         }
     }
     val originId = fareOrigin?.id
-    val startingStation = index?.stations?.firstOrNull { originId in it.ids }
+    val startingStation = index?.stations?.firstOrNull { originId in it.lookupIds }
     fun startFareAt(id: String) {
         val name = Registry.getInstance(instance).getStopById(id)?.name?.en ?: id
         setFareOrigin(RailFareStation(id, name))
@@ -597,7 +619,7 @@ internal fun TubeMapInterface(
         location?.let { position ->
             val stops = Registry.getInstance(instance).getStopList()
             index?.stations.orEmpty().mapNotNull { item ->
-                item.ids.mapNotNull { stops[it]?.location?.distance(position) }.minOrNull()
+                item.lookupIds.mapNotNull { stops[it]?.location?.distance(position) }.minOrNull()
                     ?.let { item to it }
             }.minByOrNull { it.second }?.first
         }
@@ -613,7 +635,7 @@ internal fun TubeMapInterface(
             .groupBy({ it.first }, { it.second })
         mapIndex.stations.mapNotNull { mappedStation ->
             val boards = nationalRailStations.at(mappedStation.ids)
-            val names = (mappedStation.ids.mapNotNull { stops[it]?.name?.en } + boards.map { it.name })
+            val names = (mappedStation.lookupIds.mapNotNull { stops[it]?.name?.en } + boards.map { it.name })
                 .distinct()
             val name = names.firstOrNull() ?: return@mapNotNull null
             val id = mappedStation.ids.sorted().joinToString("|")
@@ -687,6 +709,7 @@ internal fun TubeMapInterface(
         try {
             index = withContext(Dispatchers.Default) {
                 Json.decodeFromString<RailMapIndex>(Res.readBytes("files/rail-map/index.json").decodeToString())
+                    .withAccessAreaAliases(fareStopIds)
             }
             indexFailed = false
         } catch (error: CancellationException) {
@@ -782,7 +805,7 @@ internal fun TubeMapInterface(
     LaunchedEffect(nearest) {
         if (nearest != null && !located) {
             located = true
-            if (fareOrigin == null) nearest.ids.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
+            if (fareOrigin == null) nearest.lookupIds.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
         }
     }
     LaunchedEffect(isOnPage) {
@@ -933,7 +956,7 @@ internal fun TubeMapInterface(
                             }
                         },
                         onLongPress = { tap ->
-                            stationAt(tap)?.ids?.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
+                            stationAt(tap)?.lookupIds?.firstOrNull(fareStopIds::contains)?.let(::startFareAt)
                         }
                     )
                 }
@@ -1060,7 +1083,7 @@ internal fun TubeMapInterface(
                 isPaddingtonMain -> paddingtonMainStopIds
                 heathrowStopIds != null -> heathrowStopIds
                 else -> index?.stations.orEmpty().filter { (it.position - selected.position).getDistance() <= 11F }
-                    .flatMapTo(selected.ids.toMutableSet()) { it.ids }
+                    .flatMapTo(selected.lookupIds.toMutableSet()) { it.lookupIds }
             }
         }
         RailMapStationSheet(
@@ -1321,7 +1344,7 @@ private fun RailMapStationSheet(
             operator to railMapDepartureDirections(operator, entries, lineRoutes[operator].orEmpty())
         }
     }
-    val name = station.ids.firstNotNullOfOrNull { stops[it]?.name?.en }
+    val name = station.lookupIds.firstNotNullOfOrNull { stops[it]?.name?.en }
         ?: nationalRailBoards.firstOrNull()?.name ?: "Station"
     val lines = remember(groups, nationalRailBoards.isNotEmpty()) {
         buildList {
@@ -1346,7 +1369,7 @@ private fun RailMapStationSheet(
     val scope = rememberCoroutineScope()
     val nationalRailSelected = lines.getOrNull(pager.currentPage) == NATIONAL_RAIL_TAB
     val selected = groups.getOrNull(pager.currentPage)?.key
-    val stopId = station.ids.firstOrNull(stops::containsKey)
+    val stopId = station.lookupIds.firstOrNull(stops::containsKey)
     val stop = stopId?.let(stops::get)
     val haptics = LocalHapticFeedback.current.common
     val favourites by Shared.favoriteStops.collectAsStateMultiplatform()
@@ -1355,9 +1378,9 @@ private fun RailMapStationSheet(
         .mapNotNullTo(mutableSetOf()) { it.stopInfo?.stopId }
         .intersect(fareStopIds)
     val fareDestination = if (selected == Operator.TRAM || nationalRailSelected) null else {
-        station.ids.firstOrNull(selectedStopIds::contains)
+        station.lookupIds.firstOrNull(selectedStopIds::contains)
             ?: selectedStopIds.firstOrNull()
-            ?: station.ids.firstOrNull(fareStopIds::contains)
+            ?: station.lookupIds.firstOrNull(fareStopIds::contains)
     }
     var shownFareId by rememberSaveable(station, fareOrigin) { mutableStateOf<String?>(null) }
     var shownFareName by rememberSaveable(station, fareOrigin) { mutableStateOf<String?>(null) }
@@ -1366,8 +1389,8 @@ private fun RailMapStationSheet(
         shownFareName = destination.name
     }
     var stationPanel by rememberSaveable(station) { mutableStateOf<RailStationPanel?>(null) }
-    val stationDataIds = remember(station.ids) {
-        station.ids.toSet() + elizabethSurfaceToThroughStation.entries
+    val stationDataIds = remember(station) {
+        station.lookupIds.toSet() + elizabethSurfaceToThroughStation.entries
             .filter { (surface, through) -> surface in station.ids || through in station.ids }
             .flatMap { (surface, through) -> listOf(surface, through) }
     }

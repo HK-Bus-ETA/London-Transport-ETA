@@ -91,6 +91,7 @@ internal data class NationalRailMapStation(
     val directions: Map<String, String>,
     val directionLabels: List<String> = emptyList(),
     val fallbackDirections: Map<String, String> = emptyMap(),
+    val firstStopDirections: Map<String, String> = emptyMap(),
     val layoutUrl: String? = null,
     val location: Coordinates? = null,
     val stationInfo: RailStationInfo? = null,
@@ -135,8 +136,10 @@ private const val ALL_DEPARTURES = "All departures"
 
 private fun Departure.direction(station: NationalRailMapStation): String {
     if (station.terminal && !station.corridorGrouping) return "Departures"
-    val directCalls = callingPointGroups.orEmpty().filter { !it.associationCancelled && !it.serviceChangeRequired }
-        .flatMap { group -> group.stops.filterNot { it.cancelled || it.crs == station.crs }.mapNotNull { it.crs } }
+    val directGroups = callingPointGroups.orEmpty().filter { !it.associationCancelled && !it.serviceChangeRequired }
+        .map { group -> group.stops.filterNot { it.cancelled || it.crs == station.crs }.mapNotNull { it.crs } }
+        .filter { it.isNotEmpty() }
+    val directCalls = directGroups.flatten()
     // A destination with a change of train is unsuitable for inferring this train's direction.
     val codes = if (directCalls.isEmpty() && callingPointGroups.isNullOrEmpty()) {
         destinations.mapNotNull { it.crs }.filterNot { it == station.crs }
@@ -145,6 +148,9 @@ private fun Departure.direction(station: NationalRailMapStation): String {
     }
     val named = codes.firstNotNullOfOrNull(station.directions::get)
     if (named != null) return named
+    // The next call can identify the initial direction independently of a later return to London.
+    val firstCall = directGroups.map { it.first() }.distinct().singleOrNull()
+    firstCall?.let { station.firstStopDirections[it] }?.let { return it }
     if (station.towardsLondon && codes.any(centralLondonCallingCodes::contains)) return CENTRAL_DIRECTION
     return codes.mapNotNull(station.fallbackDirections::get).distinct().singleOrNull() ?: OTHER_DIRECTION
 }
