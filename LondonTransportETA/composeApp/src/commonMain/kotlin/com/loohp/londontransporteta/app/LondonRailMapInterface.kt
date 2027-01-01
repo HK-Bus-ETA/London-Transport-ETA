@@ -139,6 +139,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -398,7 +399,7 @@ private data class RailMapStatus(
     val closedLines: Set<String>,
     val scheduledClosedLines: Set<String>,
     val closedSections: Set<Triple<String, String, String>>,
-    val closedStops: Set<Pair<String, String>>,
+    val stationClosures: List<RailStationClosure>,
     val notices: Map<String, List<String>>,
     val delayedSections: Set<Triple<String, String, String>>
 ) {
@@ -407,13 +408,51 @@ private data class RailMapStatus(
 
     fun indicatorColor(line: String, stopIds: Set<String>): Color = when {
         line !in knownLines -> RouteBranchStatus.INACTIVE.indicatorColor
-        line in closedLines || stopIds.any { line to it in closedStops } ||
+        line in closedLines || stationClosures.any { it.affects(line, stopIds) } ||
             closedSections.any { (affectedLine, a, b) ->
                 affectedLine == line && (a in stopIds || b in stopIds)
             } -> Color.Red
         line in notices -> RouteBranchStatus.LAST_LEFT_TERMINUS.indicatorColor
         else -> RouteBranchStatus.ACTIVE.indicatorColor
     }
+}
+
+private data class RailStationClosure(
+    val stopIds: Set<String>,
+    val reason: String,
+    val line: String? = null,
+    val mode: String? = null,
+    val from: kotlin.time.Instant? = null,
+    val until: kotlin.time.Instant? = null
+) {
+    fun affects(line: String, ids: Collection<String>): Boolean =
+        (this.line == null || this.line == line) &&
+            (mode == null || mode == railDisruptionMode(line)) &&
+            stopIds.any(ids::contains)
+
+    fun isActive(now: kotlin.time.Instant): Boolean =
+        (from == null || now >= from) && (until == null || now < until)
+}
+
+private fun railDisruptionMode(line: String): String = when (Operator.valueOf(line).modeLabel) {
+    "LU" -> "tube"
+    "LO" -> "overground"
+    "EL" -> "elizabeth-line"
+    "DLR" -> "dlr"
+    "Trams" -> "tram"
+    else -> ""
+}
+
+private const val RAIL_DISRUPTION_MODES = "tube,overground,dlr,elizabeth-line,tram"
+private val stationClosureRed = Color(0xFFD0182D)
+
+private fun DrawScope.drawStationClosure(center: Offset, radius: Float) {
+    drawCircle(Color.White, radius * 1.12F, center)
+    drawCircle(stationClosureRed, radius, center)
+    val d = radius * 0.37F
+    val stroke = radius * 0.24F
+    drawLine(Color.White, center + Offset(-d, -d), center + Offset(d, d), stroke, StrokeCap.Round)
+    drawLine(Color.White, center + Offset(-d, d), center + Offset(d, -d), stroke, StrokeCap.Round)
 }
 
 private const val NON_SERVICE_HOURS = "Non-service Hours"
@@ -432,9 +471,27 @@ private fun JsonObject.objects(key: String): List<JsonObject> = (get(key) as? Js
 
 private suspend fun railMapStatus(): RailMapStatus? {
     val response = getJSONResponse<JsonArray>(
-        "https://api.tfl.gov.uk/Line/Mode/tube,overground,dlr,elizabeth-line,tram/Status?detail=true"
+        "https://api.tfl.gov.uk/Line/Mode/$RAIL_DISRUPTION_MODES/Status?detail=true"
     ) ?: return null
     return parseRailMapStatus(response)
+}
+
+private suspend fun fetchRailStationClosures(): List<RailStationClosure>? {
+    val response = getJSONResponse<JsonArray>(
+        "https://api.tfl.gov.uk/StopPoint/Mode/$RAIL_DISRUPTION_MODES/Disruption?includeRouteBlockedStops=false"
+    ) ?: return null
+    return response.filterIsInstance<JsonObject>().mapNotNull { point ->
+        if (point.text("type") != "Closure") return@mapNotNull null
+        val ids = setOfNotNull(point.text("atcoCode"), point.text("stationAtcoCode"))
+        if (ids.isEmpty()) return@mapNotNull null
+        RailStationClosure(
+            ids,
+            reason = point.text("description")?.trim().orEmpty(),
+            mode = point.text("mode"),
+            from = point.text("fromDate")?.let { runCatching { it.parseInstant() }.getOrNull() },
+            until = point.text("toDate")?.let { runCatching { it.parseInstant() }.getOrNull() }
+        )
+    }
 }
 
 private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
@@ -444,7 +501,7 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
     val closedLines = mutableSetOf<String>()
     val scheduledClosedLines = mutableSetOf<String>()
     val closedSections = mutableSetOf<Triple<String, String, String>>()
-    val closedStops = mutableSetOf<Pair<String, String>>()
+    val stationClosures = mutableListOf<RailStationClosure>()
     val delayedSections = mutableSetOf<Triple<String, String, String>>()
     val notices = mutableMapOf<String, List<String>>()
     for (entry in response.filterIsInstance<JsonObject>()) {
@@ -474,9 +531,11 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
             val message = status.text("reason") ?: disruption?.text("description") ?: severity
             message.trim().takeIf { it.isNotEmpty() }?.let(lineNotices::add)
             when (severity) {
-                "Station Closure" -> for (stop in disruption?.objects("affectedStops").orEmpty()) {
-                    val id = stop.text("id") ?: stop.text("stationId") ?: continue
-                    closedStops.add(line to id)
+                "Station Closure" -> {
+                    val ids = disruption?.objects("affectedStops").orEmpty().flatMapTo(mutableSetOf()) { stop ->
+                        listOfNotNull(stop.text("id"), stop.text("stationId"), stop.text("stationNaptan"))
+                    }
+                    if (ids.isNotEmpty()) stationClosures.add(RailStationClosure(ids, message.trim(), line = line))
                 }
                 "Closed", "Suspended", "Not Running" -> closedLines.add(line)
                 "Part Suspended", "Part Closure", "Part Closed", "Planned Closure", "Minor Delays", "Severe Delays" -> {
@@ -496,7 +555,7 @@ private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
         }
         if (lineNotices.isNotEmpty()) notices[line] = lineNotices.distinct()
     }
-    return RailMapStatus(knownLines, closedLines, scheduledClosedLines, closedSections, closedStops, notices, delayedSections)
+    return RailMapStatus(knownLines, closedLines, scheduledClosedLines, closedSections, stationClosures, notices, delayedSections)
 }
 
 private fun fitScale(size: IntSize): Float = min(size.width / MAP_WIDTH, size.height / MAP_HEIGHT)
@@ -802,6 +861,19 @@ internal fun TubeMapInterface(
         }
     }
 
+    var pointClosures by remember { mutableStateOf(emptyList<RailStationClosure>()) }
+    LaunchedEffect(isOnPage, appActive) {
+        if (!isOnPage || !appActive) return@LaunchedEffect
+        var latest = pointClosures
+        while (true) {
+            val update = withTimeoutOrNull(15_000) { fetchRailStationClosures() }
+            ensureActive()
+            if (update != null) latest = update
+            pointClosures = latest.filter { it.isActive(currentInstant()) }
+            delay(if (update == null) 15_000 else 60_000)
+        }
+    }
+
     LaunchedEffect(nearest) {
         if (nearest != null && !located) {
             located = true
@@ -880,7 +952,48 @@ internal fun TubeMapInterface(
     val disruptedEdges = remember(index, status, outOfHoursEdges) {
         index?.edges.orEmpty().filterTo(mutableSetOf()) { it !in outOfHoursEdges && status?.isDisruptionClosure(it) == true }
     }
-    val closedStops = status?.closedStops.orEmpty()
+    val stationClosures = remember(status?.stationClosures, pointClosures) {
+        (status?.stationClosures.orEmpty() + pointClosures).distinct()
+    }
+    val stationTracksByStop = remember(index) {
+        index?.edges.orEmpty().flatMap { edge -> listOf(edge.a to edge.line, edge.b to edge.line) }
+            .groupBy({ it.first }, { it.second }).mapValues { (_, lines) -> lines.toSet() }
+    }
+    val closedStops = remember(index, stationTracksByStop, stationClosures) {
+        val accessAreas = index?.stations.orEmpty().flatMap { station ->
+            station.ids.map { it to station.accessAreaIds }
+        }.groupBy({ it.first }, { it.second })
+        stationTracksByStop.flatMap { (id, lines) ->
+            val lookupIds = setOf(id) + accessAreas[id].orEmpty().flatten()
+            lines.filter { line -> stationClosures.any { it.affects(line, lookupIds) } }.map { it to id }
+        }.toSet()
+    }
+    val closureSymbols = remember(index) {
+        val symbols = index?.stations.orEmpty().groupBy { it.markerPosition }.values
+        // Parallel tracks can draw one set of station ticks without an explicit capsule centre.
+        // Their records share stop IDs and tap targets, and the adjacent tracks are five map units apart.
+        val sharedTicks = symbols.mapNotNull { it.singleOrNull() }
+            .filter { it.markerCenter.isEmpty() && it.targets.isNotEmpty() }
+            .groupBy { it.ids.toSet() to it.targets }
+            .values.filter { ticks ->
+                ticks.size > 1 && ticks.all { tick ->
+                    ticks.any { other -> other != tick && (other.position - tick.position).getDistance() <= 6F } &&
+                        ticks.all { other -> (other.position - tick.position).getDistance() <= 10.5F }
+                }
+            }
+        val mergedTicks = sharedTicks.flatten().toSet()
+        symbols.filterNot { it.singleOrNull() in mergedTicks } + sharedTicks
+    }
+    val closureMarkers = remember(closureSymbols, stationTracksByStop, closedStops) {
+        closureSymbols.mapNotNull { stations ->
+            val tracks = stations.flatMap { station ->
+                station.ids.flatMap { id -> stationTracksByStop[id].orEmpty().map { it to id } }
+            }
+            if (tracks.isEmpty() || !tracks.all(closedStops::contains)) return@mapNotNull null
+            val positions = stations.map { it.markerPosition }.distinct()
+            positions.reduce { a, b -> a + b } / positions.size.toFloat()
+        }
+    }
     val delayedSections = status?.delayedSections.orEmpty()
     val delayed = remember(index, delayedSections) {
         index?.edges.orEmpty().filterTo(mutableSetOf()) { Triple(it.line, it.a, it.b) in delayedSections }
@@ -989,6 +1102,7 @@ internal fun TubeMapInterface(
                     startingStation?.let { marker(it, startingRailStationColor) }
                     searchedStation?.takeUnless { it == startingStation || it == nearest }
                         ?.let { marker(it, Color(0xFF8242C1)) }
+                    for (position in closureMarkers) drawStationClosure(position, radius = 8F)
                 }
             }
             Row(
@@ -1093,6 +1207,7 @@ internal fun TubeMapInterface(
                 heathrowStopIds != null -> originId in heathrowStopIds
                 else -> startingStation == selected
             },
+            stationClosures = stationClosures,
             night = night,
             stationNightLines = remember(nearbyIds, nightEdges) {
                 nightEdges.asSequence().filter { it.a in nearbyIds || it.b in nearbyIds }.map { it.line }.toSet()
@@ -1308,6 +1423,7 @@ private fun RailMapStationSheet(
     ids: Set<String>,
     status: RailMapStatus?,
     isStarting: Boolean,
+    stationClosures: List<RailStationClosure> = emptyList(),
     night: Boolean,
     stationNightLines: Set<String>,
     bundledStationInfo: Map<String, RailStationInfo>,
@@ -1542,6 +1658,9 @@ private fun RailMapStationSheet(
                     }
                     val (co, routes) = group
                     val directions = directionsByLine[co].orEmpty()
+                    val closures = remember(co, stationClosures, station) {
+                        stationClosures.filter { it.affects(co.name, station.lookupIds) }
+                    }
                     LazyColumn(Modifier.fillMaxSize()) {
                         item {
                             val line = co.name
@@ -1556,7 +1675,23 @@ private fun RailMapStationSheet(
                                 night -> "Night Tube" to nightServiceIndicatorColor
                                 else -> "Good Service" to RouteBranchStatus.ACTIVE.indicatorColor
                             }
-                            TextButton(onClick = { openStatus(line, outsideHours) }, enabled = available || outsideHours) {
+                            if (closures.isNotEmpty()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Canvas(Modifier.size(18.dp)) { drawStationClosure(center, size.minDimension * 0.43F) }
+                                        Text("Station closed", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    closures.map { it.reason }.filter { it.isNotEmpty() }.distinct().forEach { reason ->
+                                        Text(reason, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            } else TextButton(onClick = { openStatus(line, outsideHours) }, enabled = available || outsideHours) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
