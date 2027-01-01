@@ -94,7 +94,8 @@ internal object LondonBusData {
         destinations: Set<String>? = null,
         destinationsInOtherDirections: Set<String> = emptySet(),
         showTerminusArrivals: Boolean = false,
-        destinationNames: Map<String, Set<String>> = emptyMap()
+        destinationNames: Map<String, Set<String>> = emptyMap(),
+        canReachVia: ((Arrival) -> Boolean)? = null
     ): List<Arrival> {
         val predictions = getLineArrivals(lineId)
         val now = currentEpochSeconds
@@ -106,6 +107,11 @@ internal object LondonBusData {
                     showTerminusArrivals && arrival.destinationId == stopId ->
                         arrival.copy(destination = "Check front of train", via = "")
                     else -> arrival.matchRailDirection(direction, destinations, destinationsInOtherDirections, destinationNames)
+                        ?: arrival.takeIf {
+                            canReachVia != null && destinations != null &&
+                                it.destinationId.isNotEmpty() && it.destinationId !in destinations &&
+                                it.matchesThroughDirection(direction, canReachVia)
+                        }
                 }
             }.sortedBy { it.expectedArrival }.toList()
     }
@@ -291,6 +297,14 @@ internal object LondonBusData {
             "inbound", "outbound" -> takeIf { this.direction == direction }
             else -> this
         }
+    }
+
+    private fun Arrival.matchesThroughDirection(
+        requestedDirection: String,
+        canReachVia: (Arrival) -> Boolean
+    ): Boolean = when (direction) {
+        "inbound", "outbound" -> direction == requestedDirection
+        else -> via.isNotBlank() && canReachVia(this)
     }
 
     suspend fun getRailDepartures(

@@ -56,13 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loohp.londontransporteta.appcontext.ComposePlatform
 import com.loohp.londontransporteta.appcontext.composePlatform
+import com.loohp.londontransporteta.common.appcontext.AppContext
 import com.loohp.londontransporteta.common.objects.Operator
 import com.loohp.londontransporteta.common.objects.Route
 import com.loohp.londontransporteta.common.shared.LondonBusTimetables
 import com.loohp.londontransporteta.common.shared.LondonBusTimetables.Frequency
 import com.loohp.londontransporteta.common.shared.LondonBusTimetables.Schedule
 import com.loohp.londontransporteta.common.shared.LondonBusTimetables.StopPair
+import com.loohp.londontransporteta.common.shared.LondonBusTimetables.StopVisit
 import com.loohp.londontransporteta.common.shared.Registry.StopData
+import com.loohp.londontransporteta.common.shared.busTimetableDateLabel
 import com.loohp.londontransporteta.common.utils.currentMinuteState
 import com.loohp.londontransporteta.common.utils.minuteUnit
 import com.loohp.londontransporteta.compose.ArrowDropDown
@@ -78,6 +81,7 @@ import com.loohp.londontransporteta.compose.platformLocalContentColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlin.math.abs
 
 private sealed interface TimetableLoad {
     data object Loading : TimetableLoad
@@ -85,7 +89,7 @@ private sealed interface TimetableLoad {
     data class Loaded(val schedules: List<Schedule>) : TimetableLoad
 }
 
-private fun List<StopData>.timetableStopPairs(): List<List<StopPair>> {
+private fun List<StopData>.timetableStopVisits(): List<List<StopVisit>> {
     val occurrences = mutableMapOf<Pair<Route, String>, Int>()
     return map { stop ->
         stop.branchIds.ifEmpty { setOf(stop.route) }.mapNotNull { branch ->
@@ -96,13 +100,14 @@ private fun List<StopData>.timetableStopPairs(): List<List<StopPair>> {
             val occurrence = occurrences.getOrElse(identity) { 0 }
             occurrences[identity] = occurrence + 1
             val index = branchStops.indices.asSequence().filter { branchStops[it] == stopId }.drop(occurrence).firstOrNull()
-            if (index == null || index == branchStops.lastIndex) null else StopPair(stopId, branchStops.last())
+            if (index == null || index == branchStops.lastIndex) null else StopVisit(branch, index)
         }.distinct()
     }
 }
 
 @Composable
 fun LondonBusTimetableInterface(
+    instance: AppContext,
     routeNumber: String,
     direction: String,
     stops: List<StopData>,
@@ -117,10 +122,28 @@ fun LondonBusTimetableInterface(
             "${index + 1}. ${stop.stop.name.en}${stop.stop.stopLetterSuffix.orEmpty()}"
         }
     }
-    val stopPairs = remember(stops) { stops.timetableStopPairs() }
+    val stopVisits = remember(stops) { stops.timetableStopVisits() }
     var chosenDay by rememberSaveable(routeNumber, direction) { mutableStateOf<String?>(null) }
     val index = selectedIndex.coerceIn(stops.indices)
-    val pairs = stopPairs[index]
+    val visits = stopVisits[index]
+    val pairs = remember(visits) {
+        visits.map { (route, stopIndex) ->
+            val branchStops = route.stops[Operator.BUSES].orEmpty()
+            StopPair(branchStops[stopIndex], branchStops.last())
+        }.distinct()
+    }
+    var dated by remember(visits) { mutableStateOf(emptyMap<LocalDate, List<Int>>()) }
+    LaunchedEffect(instance, visible, visits, replacementSchedules != null) {
+        if (visible && replacementSchedules == null && visits.isNotEmpty()) {
+            try {
+                dated = LondonBusTimetables.getDated(instance, visits)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The standard TfL timetable remains available if the dated feed cannot be loaded.
+            }
+        }
+    }
     var attempt by remember(routeNumber, direction, index, pairs) { mutableIntStateOf(0) }
     var state by remember(routeNumber, direction, index, pairs) { mutableStateOf<TimetableLoad>(TimetableLoad.Loading) }
 
@@ -172,7 +195,7 @@ fun LondonBusTimetableInterface(
                         PlatformText(text = "TfL has no timetable for this stop in this direction.")
                     } else {
                         key(routeNumber, direction, index) {
-                            ScheduledDepartures(load.schedules, chosenDay, Modifier.weight(1F)) { chosenDay = it }
+                            ScheduledDepartures(load.schedules, chosenDay, Modifier.weight(1F), dated) { chosenDay = it }
                         }
                     }
                 }
@@ -261,14 +284,16 @@ private data class CurrentEntry(val scheduleIndex: Int, val minute: Int, val min
 private fun Schedule.runsOn(date: LocalDate): Boolean =
     operatingDate?.let { it == date } ?: scheduleIncludesDay(name, date.dayOfWeek)
 
-private fun findCurrentEntry(schedules: List<Schedule>, day: LocalDate, minute: Int): CurrentEntry? {
+private fun findCurrentEntry(
+    schedules: List<Schedule>, day: LocalDate, minute: Int, specialDates: Set<LocalDate>
+): CurrentEntry? {
     val previousDay = LocalDate.fromEpochDays(day.toEpochDays() - 1)
     return schedules.flatMapIndexed { index, schedule ->
         buildList {
-            if (schedule.runsOn(previousDay)) {
+            if (schedule.runsOn(previousDay) && (schedule.operatingDate != null || previousDay !in specialDates)) {
                 schedule.currentEntry(index, minute + 1440)?.let(::add)
             }
-            if (schedule.runsOn(day)) {
+            if (schedule.runsOn(day) && (schedule.operatingDate != null || day !in specialDates)) {
                 schedule.currentEntry(index, minute)?.let(::add)
             }
         }
@@ -284,26 +309,67 @@ private fun Schedule.currentEntry(scheduleIndex: Int, minute: Int): CurrentEntry
     return CurrentEntry(scheduleIndex, departure, departure - minute)
 }
 
+private data class SpecialTimetable(val schedule: Schedule, val usualPattern: String?)
+
+private val Schedule.selectionLabel: String get() = operatingDate?.let(::busTimetableDateLabel) ?: name
+
+// The two feeds can round the same intermediate stop time to adjacent minutes.
+private fun List<Int>.matchesDepartures(other: List<Int>): Boolean =
+    size == other.size && indices.all { abs(this[it] - other[it]) <= 1 }
+
+private fun specialTimetables(
+    weekly: List<Schedule>, dates: Map<LocalDate, List<Int>>, today: LocalDate
+): Map<LocalDate, SpecialTimetable> {
+    val start = today.toEpochDays() - 1
+    val end = today.toEpochDays() + 6
+    return buildMap {
+        for ((date, departures) in dates.toList().sortedBy { it.first }) {
+            if (date.toEpochDays() !in start..end) continue
+            val regular = weekly.filter { it.runsOn(date) }
+            if (regular.any { it.departures.isEmpty() && it.frequencies.isNotEmpty() }) continue
+            if (departures.matchesDepartures(regular.flatMap { it.departures }.distinct().sorted())) continue
+            val match = if (departures.isEmpty()) null else {
+                weekly.firstOrNull { it.departures == departures }
+                    ?: weekly.singleOrNull { departures.matchesDepartures(it.departures) }
+            }
+            val label = if (match == null) "Special timetable" else "${match.name} timetable"
+            val name = "${busTimetableDateLabel(date)} ($label)"
+            val schedule = match?.copy(name = name, departures = departures, operatingDate = date)
+                ?: Schedule(name, departures, emptyList(), date)
+            put(date, SpecialTimetable(schedule, match?.name))
+        }
+    }
+}
+
 @Composable
 private fun ScheduledDepartures(
     schedules: List<Schedule>,
     chosenDay: String?,
     modifier: Modifier = Modifier,
+    dated: Map<LocalDate, List<Int>> = emptyMap(),
     onDaySelected: (String) -> Unit
 ) {
     val now by currentMinuteState.collectAsStateMultiplatform()
     val minute = now.hour * 60 + now.minute
     val today = now.date
-    val current = remember(schedules, today, minute) { findCurrentEntry(schedules, today, minute) }
-    val defaultDay = schedules.indexOfFirst { it.runsOn(today) }
-    val nextDatedDay = schedules.indexOfFirst { it.operatingDate?.let { day -> day > today } == true }
-    val preferredIndex = schedules.indexOfFirst { it.name == chosenDay }
+    val specials = remember(schedules, dated, today) { specialTimetables(schedules, dated, today) }
+    val options = remember(schedules, specials, today) {
+        schedules + specials.filterKeys { it >= today }.values.map { it.schedule }
+    }
+    val todaySpecial = options.indexOfFirst { it == specials[today]?.schedule }
+    val current = remember(options, today, minute, specials) {
+        findCurrentEntry(options, today, minute, specials.keys)
+    }
+    val defaultDay = options.indexOfFirst { it.runsOn(today) }
+    val nextDatedDay = options.indexOfFirst { it.operatingDate?.let { day -> day > today } == true }
+    val preferredIndex = options.indexOfFirst { it.selectionLabel == chosenDay }
     val selected = preferredIndex.takeIf { it >= 0 }
+        ?: todaySpecial.takeIf { it >= 0 }
         ?: current?.scheduleIndex
         ?: defaultDay.takeIf { it >= 0 }
         ?: nextDatedDay.takeIf { it >= 0 }
         ?: 0
-    val schedule = schedules[selected]
+    val schedule = options[selected]
     val highlighted = current?.takeIf { it.scheduleIndex == selected }?.minute
     val rows = remember(schedule) { schedule.displayRows() }
 
@@ -311,11 +377,19 @@ private fun ScheduledDepartures(
 
     TimetableDropdown(
         "Day",
-        schedules.map { it.name },
+        options.map { it.name },
         selected,
-        boldIndex = current?.scheduleIndex ?: defaultDay,
+        boldIndex = todaySpecial.takeIf { it >= 0 } ?: current?.scheduleIndex ?: defaultDay,
         boldSelectedValue = true
-    ) { onDaySelected(schedules[it].name) }
+    ) { onDaySelected(options[it].selectionLabel) }
+    specials[today]?.let { special ->
+        val description = when {
+            special.schedule.departures.isEmpty() -> "This route has no scheduled departures at this stop today."
+            special.usualPattern != null -> "The ${special.usualPattern} timetable is used today."
+            else -> "A special timetable is used today."
+        }
+        PlatformText(text = description, fontSize = 13.sp, color = labelColor)
+    }
     if (chosenDay != null && preferredIndex < 0) {
         PlatformText(text = "$chosenDay is unavailable at this stop.", fontSize = 13.sp, color = labelColor)
     }

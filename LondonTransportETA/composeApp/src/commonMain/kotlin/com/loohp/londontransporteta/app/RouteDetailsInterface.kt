@@ -833,6 +833,7 @@ fun RouteDetailsInterface(instance: AppActiveContext) {
                                 }.orEmpty()
                             } else null
                             LondonBusTimetableInterface(
+                                instance = instance,
                                 routeNumber = routeNumber,
                                 direction = bound,
                                 stops = allStops,

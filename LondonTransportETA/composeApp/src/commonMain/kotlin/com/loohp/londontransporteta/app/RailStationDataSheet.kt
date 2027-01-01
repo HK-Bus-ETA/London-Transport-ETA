@@ -234,8 +234,8 @@ private fun LazyListScope.firstLastRows(
                     for ((trip, times) in byDestination) {
                         DepartureRow(
                             stops[trip.destinationId]?.name?.en ?: trip.destinationId,
-                            times.first.departureClockTime(),
-                            times.second.departureClockTime()
+                            if (trip.firstIsNightTube(date)) "Night Tube" else times.first.departureClockTime(),
+                            if (trip.lastIsNightTube(date)) "Night Tube" else times.second.departureClockTime()
                         )
                     }
                 }

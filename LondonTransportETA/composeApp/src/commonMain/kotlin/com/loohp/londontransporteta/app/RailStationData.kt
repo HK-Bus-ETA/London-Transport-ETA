@@ -48,8 +48,12 @@ internal data class RailFirstLast(
 internal data class RailDepartureTimes(
     val direction: String,
     val destinationId: String,
-    val times: Map<LocalDate, List<Int>>
+    val times: Map<LocalDate, List<Int>>,
+    val nightTube: Map<LocalDate, Int> = emptyMap()
 ) {
+    fun firstIsNightTube(date: LocalDate): Boolean = ((nightTube[date] ?: 0) and 1) != 0
+    fun lastIsNightTube(date: LocalDate): Boolean = ((nightTube[date] ?: 0) and 2) != 0
+
     fun timesOn(date: LocalDate): Pair<Int, Int>? {
         val limits = times[date] ?: return null
         if (limits.size != 2 || limits[0] < 0 || limits[1] < limits[0]) return null

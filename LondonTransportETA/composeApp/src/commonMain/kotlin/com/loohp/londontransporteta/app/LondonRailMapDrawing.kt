@@ -59,6 +59,9 @@ private val outOfHoursTrackColor = Color(0xFFE9E9E9)
 private val suspendedTrackColor = Color(0xFFD6D6D6)
 private val suspendedLabelColor = Color(0xFF808080)
 private val closedStationColor = Color(0xFF949494)
+private val railAccessBlue = Color(0xFF034EA2)
+// In the wheelchair path's coordinates, the circle's radius is 150 plus half its stroke.
+private val accessBadgeClip = Path().apply { addOval(Rect(-170F, -170F, 170F, 170F)) }
 
 @Serializable
 private data class RailMapGeometryData(val glyphs: Map<String, String>, val draws: List<RailMapDrawData>)
@@ -75,7 +78,10 @@ private data class RailMapDrawData(
     val line: String? = null,
     val trackInset: Boolean = false,
     val stationStops: List<String> = emptyList(),
-    val stationLine: String? = null
+    val stationLine: String? = null,
+    val accessibilityBadge: String? = null,
+    val accessibilityDefault: String? = null,
+    val accessibilityServices: Map<String, List<String>> = emptyMap()
 )
 
 @Serializable
@@ -98,7 +104,9 @@ internal data class RailMapDrawingStatus(
     val closedLabels: Set<Int>,
     val closedStationStops: Set<String>,
     val closedStationTracks: Map<String, Set<String>>,
-    val delayedSections: Map<String, Path>
+    val delayedSections: Map<String, Path>,
+    val accessLevels: Map<RailAccessService, RailAccessLevel> = emptyMap(),
+    val badgeLevels: Map<String, Map<String, String>> = emptyMap()
 ) {
     private val delayBounds = delayedSections.values.map { it.getBounds() }
 
@@ -268,6 +276,11 @@ internal class RailMapDrawing(bytes: ByteArray) {
         private val trackInset = data.trackInset
         private val stationStops = data.stationStops
         private val stationLine = data.stationLine
+        private val accessibilityBadge = data.accessibilityBadge
+        private val accessibilityDefault = data.accessibilityDefault
+        private val accessServices = data.accessibilityServices.flatMap { (line, stops) ->
+            stops.map { RailAccessService(it, line) }
+        }
         private val strokeColor = data.stroke?.let { Color(it.color or 0xFF000000.toInt()) }
         private val stroke = data.stroke?.let { spec ->
             val effect = spec.dash?.let { dash ->
@@ -318,13 +331,57 @@ internal class RailMapDrawing(bytes: ByteArray) {
 
         fun draw(scope: DrawScope, status: RailMapDrawingStatus?) = with(scope) {
             val stationClosed = status != null && isStationClosed(status)
+            val wheelchair = accessibilityBadge == "wheelchair"
+            val cross = accessibilityBadge == "cross"
+            val base = accessibilityBadge == "base"
+            val current = status?.takeIf { accessServices.isNotEmpty() && it.badgeLevels.isNotEmpty() }?.let { state ->
+                accessServices.associateWith { state.badgeLevels[it.stop]?.get(it.line) }
+            }.orEmpty()
+            val badgeLevel = when {
+                "platform" in current.values -> "platform"
+                "train" in current.values -> "train"
+                current.values.any { it == "no" } -> "no"
+                else -> accessibilityDefault
+            }
+            if (base && badgeLevel != "no") return@with
+            if ((wheelchair || cross) && badgeLevel == "no") return@with
+            val applicable = if (current.isEmpty()) accessServices else
+                accessServices.filter { current[it] == "platform" || current[it] == "train" }
+            val access = if (status == null || (!wheelchair && !cross)) null else when {
+                applicable.any { status.accessLevels[it] == RailAccessLevel.UNAVAILABLE } -> RailAccessLevel.UNAVAILABLE
+                applicable.any { it in status.accessLevels } -> RailAccessLevel.REDUCED
+                else -> null
+            }
+            if (cross && (access != RailAccessLevel.UNAVAILABLE || stationClosed)) return@with
+            val warning = access != null && !stationClosed
+            val fullyUnavailable = access == RailAccessLevel.UNAVAILABLE
+            val badgeCircle = wheelchair && fill != null && strokeColor != null
+            val changedBadge = wheelchair && badgeLevel != accessibilityDefault
+            val normalFill = when {
+                !changedBadge || fill == null -> fill
+                badgeCircle -> if (badgeLevel == "platform") Color.White else railAccessBlue
+                else -> if (badgeLevel == "platform") railAccessBlue else Color.White
+            }
+            val normalStroke = when {
+                !changedBadge || strokeColor == null -> strokeColor
+                badgeCircle || badgeLevel == "platform" -> railAccessBlue
+                else -> Color.White
+            }
             // Keep the white underpainting so interchange symbols retain their shape.
             val paint = when {
+                warning && badgeCircle && fullyUnavailable -> railAccessRed
+                warning && badgeCircle -> railAccessYellow
+                warning && fill != null -> if (fullyUnavailable) Color.White else railAccessInk
                 label != null && status?.closedLabels?.contains(label) == true -> suspendedLabelColor
-                stationClosed && fill != null && fill != Color.White -> closedStationColor
-                else -> fill
+                stationClosed && normalFill != null && normalFill != Color.White -> closedStationColor
+                else -> normalFill
             }
-            val linePaint = if (stationClosed && strokeColor != null && strokeColor != Color.White) closedStationColor else strokeColor
+            val linePaint = when {
+                warning && strokeColor != null && fullyUnavailable -> if (badgeCircle) railAccessRed else Color.White
+                warning && strokeColor != null -> if (badgeCircle) railAccessYellow else railAccessInk
+                stationClosed && normalStroke != null && normalStroke != Color.White -> closedStationColor
+                else -> normalStroke
+            }
             val track = line
             if (track != null && status != null && (track in status.outOfHours.lines || track in status.disrupted.lines)) return@with
 
@@ -332,8 +389,15 @@ internal class RailMapDrawing(bytes: ByteArray) {
                 val delay = track?.let { status?.delayedSections?.get(it) }
                 if (delay != null && glow != null) clipPath(delay) { drawGlow() }
                 drawTransformed {
-                    if (paint != null) drawPath(path, paint)
-                    if (linePaint != null && stroke != null) drawPath(path, linePaint, style = stroke)
+                    if (cross && stroke != null) {
+                        clipPath(accessBadgeClip) {
+                            drawPath(path, railAccessRed, style = Stroke(42F))
+                            drawPath(path, Color.White, style = stroke)
+                        }
+                    } else {
+                        if (paint != null) drawPath(path, paint)
+                        if (linePaint != null && stroke != null) drawPath(path, linePaint, style = stroke)
+                    }
                 }
             }
 

@@ -1671,7 +1671,7 @@ class Registry {
             }
             .distinct().sorted().map(LocalDate::parse)
         if (dates.isEmpty()) return "No upcoming service"
-        val labels = dates.take(3).joinToString(", ", transform = ::replacementBusDateLabel)
+        val labels = dates.take(3).joinToString(", ", transform = ::busTimetableDateLabel)
         return if (dates.size > 3) "$labels +${dates.size - 3} more" else labels
     }
 
@@ -1694,7 +1694,7 @@ class Registry {
             }
             timesByDay.entries.sortedBy { it.key }.map { (day, times) ->
                 val date = LocalDate.parse(day)
-                LondonBusTimetables.Schedule(replacementBusDateLabel(date), times.sorted(), emptyList(), date)
+                LondonBusTimetables.Schedule(busTimetableDateLabel(date), times.sorted(), emptyList(), date)
             }
         }
     }
@@ -1792,7 +1792,17 @@ class Registry {
                     station !in throughStops && destinationsInOtherDirections.isEmpty()
                 val arrivals = LondonBusData.getArrivals(
                     route.routeNumber, station, direction, destinations, destinationsInOtherDirections,
-                    showTerminusArrivals = showTerminusArrivals, destinationNames = index.stopsByName
+                    showTerminusArrivals = showTerminusArrivals, destinationNames = index.stopsByName,
+                    canReachVia = if (co.modeLabel == "LU") { arrival ->
+                        val via = LondonBusData.destinationNameKey(co.londonViaLabel(arrival.via))
+                        destinations.any { viaStop ->
+                            viaStop !in destinationsInOtherDirections &&
+                                getStopById(viaStop)?.name?.en?.let(LondonBusData::destinationNameKey) == via &&
+                                londonDestinationsAtStop(route, co, viaStop).stopsByDirection.values.any {
+                                    arrival.destinationId in it
+                                }
+                        }
+                    } else null
                 )
                 if (platformGroup != null) {
                     val departures = withTimeoutOrNull(2_000L) {
@@ -1844,12 +1854,13 @@ class Registry {
             emptyMap()
         }
         val now = currentEpochSeconds
-        val branchStops = if (co.isTrain) branches.flatMapTo(mutableSetOf()) { it.stops[co].orEmpty() } else emptySet()
+        val branchPaths = if (co.isTrain) branches.map { it.stops[co].orEmpty() } else emptyList()
+        val branchStops = branchPaths.flatten().toSet()
         val lines = predictions.mapIndexed { index, prediction ->
             val entry = if (co.isTrain) {
                 formatLondonTrainArrival(
                     prediction, route, co, now, downstreamByStop[prediction.stopId].orEmpty(),
-                    branchStops, skippedStops[prediction].orEmpty(),
+                    branchPaths, branchStops, skippedStops[prediction].orEmpty(),
                     platformUnconfirmed = co == Operator.ELIZABETH &&
                         elizabethStationPlatformGroup(prediction.stopId) != null && prediction.elizabethPlatformGroup() == null
                 )
@@ -2015,28 +2026,50 @@ class Registry {
         )
     }
 
+    private fun Operator.londonViaLabel(via: String): String =
+        if (this == Operator.NORTHERN && via.equals("CX", ignoreCase = true)) "Charing Cross" else via
+
     private fun isLondonRailViaUseful(
         via: String,
+        stopId: String,
         destinationId: String,
         downstreamPaths: Set<List<String>>,
+        branchPaths: List<List<String>>,
         branchStops: Set<String>
     ): Boolean {
-        val paths = downstreamPaths.mapNotNull { path ->
-            path.indexOf(destinationId).takeIf { it >= 0 }?.let { path.take(it + 1) }
-        }.distinct()
-        if (paths.isEmpty()) return true
-        if (paths.size == 1) return false
-
         val viaName = normalizeLondonRouteSearch(via)
         val stops = DATA?.dataSheet?.stopList.orEmpty()
         val viaStops = branchStops.filterTo(mutableSetOf()) { id ->
             stops[id]?.name?.en?.let(::normalizeLondonRouteSearch) == viaName
         }
         if (viaStops.isEmpty()) return true
+        if (stopId in viaStops) return false
 
-        // A name that all or none of the remaining paths pass cannot distinguish them.
-        val pathsViaStop = paths.count { path -> path.any { it in viaStops } }
-        return pathsViaStop in 1 until paths.size
+        val remainingPaths = downstreamPaths.map { path ->
+            val destination = path.indexOf(destinationId)
+            if (destination < 0) path else path.take(destination + 1)
+        }.distinct()
+        val pathsToVia = remainingPaths.mapNotNull { path ->
+            val viaIndex = path.indexOfFirst { it in viaStops }
+            path.take(viaIndex + 1).takeIf { viaIndex >= 0 }
+        }
+        if (pathsToVia.isNotEmpty()) {
+            // Only a divergence before the via point is still a branch choice.
+            // A shorter service along the same tracks can end before that point.
+            return remainingPaths.any { alternate ->
+                alternate.none { it in viaStops } && pathsToVia.any { path ->
+                    (0 until minOf(path.size, alternate.size)).any { path[it] != alternate[it] }
+                }
+            }
+        }
+
+        // A live prediction can use a route that is missing from the catalogue.
+        // Keep the label unless a known route establishes that the via point is behind this stop.
+        return branchPaths.none { path ->
+            val here = path.indexOf(stopId)
+            here >= 0 && path.lastIndexOf(destinationId) > here &&
+                path.take(here + 1).any { it in viaStops }
+        }
     }
 
     private fun formatLondonTrainArrival(
@@ -2045,6 +2078,7 @@ class Registry {
         co: Operator,
         now: Long,
         downstreamPaths: Set<List<String>>,
+        branchPaths: List<List<String>>,
         branchStops: Set<String>,
         skippedStops: List<String>,
         platformUnconfirmed: Boolean
@@ -2079,13 +2113,12 @@ class Registry {
             val name = prediction.destination.withoutLondonRailStationSuffix().ifBlank { route.dest.en }
             val viaSuffix = londonRailViaSuffix.find(name)
             val viaLabel = prediction.via.ifBlank { viaSuffix?.groupValues?.get(1).orEmpty() }
-            val via = if (co == Operator.NORTHERN && viaLabel.equals("CX", ignoreCase = true)) {
-                "Charing Cross"
-            } else {
-                viaLabel
-            }
+            val via = co.londonViaLabel(viaLabel)
             append(if (viaSuffix == null) name else name.removeRange(viaSuffix.range).trimEnd())
-            if (via.isNotBlank() && isLondonRailViaUseful(via, prediction.destinationId, downstreamPaths, branchStops)) {
+            if (via.isNotBlank() && isLondonRailViaUseful(
+                    via, prediction.stopId, prediction.destinationId, downstreamPaths, branchPaths, branchStops
+                )
+            ) {
                 append(" via $via", SmallSize)
             }
             append(EMSP)

@@ -191,6 +191,7 @@ import com.loohp.londontransporteta.common.utils.RouteBranchStatus
 import com.loohp.londontransporteta.common.utils.currentInstant
 import com.loohp.londontransporteta.common.utils.currentLocalDateTime
 import com.loohp.londontransporteta.common.utils.parseInstant
+import com.loohp.londontransporteta.common.utils.JsonIgnoreUnknownKeys
 import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.compose.PlatformFloatingActionButton
 import com.loohp.londontransporteta.compose.Search
@@ -227,6 +228,8 @@ import londontransporteta.composeapp.generated.resources.Res
 import londontransporteta.composeapp.generated.resources.london_rail_map_preview
 import londontransporteta.composeapp.generated.resources.step_free_to_platform
 import londontransporteta.composeapp.generated.resources.step_free_to_train
+import londontransporteta.composeapp.generated.resources.step_free_reduced
+import londontransporteta.composeapp.generated.resources.step_free_unavailable
 import org.jetbrains.compose.resources.painterResource
 
 private const val MAP_WIDTH = 2500F
@@ -348,7 +351,9 @@ private fun railMapDrawingStatus(
     outOfHours: Set<RailMapEdge>,
     disrupted: Set<RailMapEdge>,
     closedStops: Set<Pair<String, String>>,
-    delayed: Set<RailMapEdge>
+    delayed: Set<RailMapEdge>,
+    accessLevels: Map<RailAccessService, RailAccessLevel>,
+    badgeLevels: Map<String, Map<String, String>>
 ): RailMapDrawingStatus {
     val sectionsByLine = index.edges.groupingBy { it.line }.eachCount()
     val openEdges = index.edges.filterNot { it in outOfHours || it in disrupted }
@@ -390,7 +395,8 @@ private fun railMapDrawingStatus(
         }
     }
     return RailMapDrawingStatus(
-        trackMask(outOfHours), trackMask(disrupted), dimLabels, closedStationStops, closedStationTracks, delayPaths
+        trackMask(outOfHours), trackMask(disrupted), dimLabels, closedStationStops, closedStationTracks, delayPaths,
+        accessLevels, badgeLevels
     )
 }
 
@@ -476,11 +482,8 @@ private suspend fun railMapStatus(): RailMapStatus? {
     return parseRailMapStatus(response)
 }
 
-private suspend fun fetchRailStationClosures(): List<RailStationClosure>? {
-    val response = getJSONResponse<JsonArray>(
-        "https://api.tfl.gov.uk/StopPoint/Mode/$RAIL_DISRUPTION_MODES/Disruption?includeRouteBlockedStops=false"
-    ) ?: return null
-    return response.filterIsInstance<JsonObject>().mapNotNull { point ->
+private fun parseRailStationClosures(response: JsonArray): List<RailStationClosure> =
+    response.filterIsInstance<JsonObject>().mapNotNull { point ->
         if (point.text("type") != "Closure") return@mapNotNull null
         val ids = setOfNotNull(point.text("atcoCode"), point.text("stationAtcoCode"))
         if (ids.isEmpty()) return@mapNotNull null
@@ -492,7 +495,6 @@ private suspend fun fetchRailStationClosures(): List<RailStationClosure>? {
             until = point.text("toDate")?.let { runCatching { it.parseInstant() }.getOrNull() }
         )
     }
-}
 
 private fun parseRailMapStatus(response: JsonArray): RailMapStatus? {
     if (response.isEmpty()) return null
@@ -861,16 +863,100 @@ internal fun TubeMapInterface(
         }
     }
 
+    var bundledTopology by remember { mutableStateOf<Map<String, RailAccessTopology>>(emptyMap()) }
+    var bundledBadgeLevels by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
+    var publishedAccess by remember(catalogueBaseUrl) { mutableStateOf<RailMapAccessSnapshot?>(null) }
+    val accessTopology = publishedAccess?.topology ?: bundledTopology
+    val badgeLevels = remember(bundledBadgeLevels, publishedAccess) {
+        val levels = publishedAccess?.badgeLevels.orEmpty()
+        bundledBadgeLevels + levels.mapValues { (stop, values) -> bundledBadgeLevels[stop].orEmpty() + values }
+    }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            try {
+                bundledTopology = Json.decodeFromString(
+                    Res.readBytes("files/rail-map/access-topology.json").decodeToString()
+                )
+                bundledBadgeLevels = Json.decodeFromString(
+                    Res.readBytes("files/rail-map/access-levels.json").decodeToString()
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The drawing contains a bundled marker for each station.
+            }
+        }
+    }
+    val accessCache = remember(catalogueBaseUrl) {
+        catalogueBaseUrl?.trimEnd('/')?.let { "rail-map-access-v1-${it.hashCode()}.json" }
+    }
+    LaunchedEffect(catalogueBaseUrl, isOnPage, appActive) {
+        if (!isOnPage || !appActive || catalogueBaseUrl.isNullOrBlank() || accessCache == null) return@LaunchedEffect
+        if (publishedAccess == null) {
+            try {
+                val cached = withContext(Dispatchers.Default) {
+                    JsonIgnoreUnknownKeys.decodeFromString<RailMapAccessSnapshot>(instance.readTextFile(accessCache).string())
+                }
+                if (cached.isUsable()) publishedAccess = cached
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Keep the bundled version if the cache is missing or invalid.
+            }
+        }
+        while (true) {
+            val latest = withTimeoutOrNull(15_000) {
+                getJSONResponse<RailMapAccessSnapshot>("${catalogueBaseUrl.trimEnd('/')}/$RAIL_MAP_ACCESS_FILE")
+            }?.takeIf { it.isUsable() }
+            ensureActive()
+            if (latest != null && latest != publishedAccess) {
+                publishedAccess = latest
+                try {
+                    instance.writeTextFile(accessCache, Json, RailMapAccessSnapshot.serializer()) { latest }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // The downloaded snapshot is still available for this session.
+                }
+            }
+            delay(if (latest == null) 300_000L else 3_600_000L)
+        }
+    }
     var pointClosures by remember { mutableStateOf(emptyList<RailStationClosure>()) }
+    var accessNotices by remember { mutableStateOf(emptyList<RailAccessNotice>()) }
+    var liftOutages by remember { mutableStateOf(emptyList<RailLiftOutage>()) }
+    var accessLiveFailed by remember { mutableStateOf(false) }
     LaunchedEffect(isOnPage, appActive) {
         if (!isOnPage || !appActive) return@LaunchedEffect
-        var latest = pointClosures
+        var latestClosures = pointClosures
+        var latestNotices = accessNotices
         while (true) {
-            val update = withTimeoutOrNull(15_000) { fetchRailStationClosures() }
+            val (points, lifts) = coroutineScope {
+                val points = async {
+                    withTimeoutOrNull(15_000) {
+                        getJSONResponse<JsonArray>(
+                            "https://api.tfl.gov.uk/StopPoint/Mode/$RAIL_DISRUPTION_MODES/Disruption?includeRouteBlockedStops=false"
+                        )
+                    }
+                }
+                val lifts = async {
+                    withTimeoutOrNull(15_000) {
+                        getJSONResponse<JsonArray>("https://api.tfl.gov.uk/Disruptions/Lifts/v2/")
+                    }
+                }
+                points.await() to lifts.await()
+            }
             ensureActive()
-            if (update != null) latest = update
-            pointClosures = latest.filter { it.isActive(currentInstant()) }
-            delay(if (update == null) 15_000 else 60_000)
+            if (points != null) {
+                latestClosures = parseRailStationClosures(points)
+                latestNotices = parseRailAccessNotices(points)
+            }
+            if (lifts != null) liftOutages = parseRailLiftOutages(lifts)
+            val now = currentInstant()
+            pointClosures = latestClosures.filter { it.isActive(now) }
+            accessNotices = latestNotices.filter { it.activeAt(now) }
+            accessLiveFailed = lifts == null || points == null
+            delay(if (accessLiveFailed) 15_000 else 60_000)
         }
     }
 
@@ -998,12 +1084,22 @@ internal fun TubeMapInterface(
     val delayed = remember(index, delayedSections) {
         index?.edges.orEmpty().filterTo(mutableSetOf()) { Triple(it.line, it.a, it.b) in delayedSections }
     }
-    LaunchedEffect(isOnPage, index, outOfHoursEdges, disruptedEdges, closedStops, delayed) {
+    var accessWarnings by remember { mutableStateOf(RailAccessWarnings()) }
+    LaunchedEffect(accessTopology, liftOutages, accessNotices, stationTracksByStop) {
+        accessWarnings = withContext(Dispatchers.Default) {
+            val services = stationTracksByStop.flatMap { (stop, lines) ->
+                lines.map { RailAccessService(stop, it) }
+            }.toSet()
+            railAccessWarnings(accessTopology, liftOutages, accessNotices, services, ::railDisruptionMode)
+        }
+    }
+    val accessLevels = remember(accessWarnings) { accessWarnings.byService.mapValues { it.value.level } }
+    LaunchedEffect(isOnPage, index, outOfHoursEdges, disruptedEdges, closedStops, delayed, accessLevels, badgeLevels) {
         if (!isOnPage) return@LaunchedEffect
         val mapIndex = index ?: return@LaunchedEffect
         try {
             drawingStatus = withContext(Dispatchers.Default) {
-                railMapDrawingStatus(mapIndex, outOfHoursEdges, disruptedEdges, closedStops, delayed)
+                railMapDrawingStatus(mapIndex, outOfHoursEdges, disruptedEdges, closedStops, delayed, accessLevels, badgeLevels)
             }
         } catch (error: CancellationException) {
             throw error
@@ -1208,6 +1304,8 @@ internal fun TubeMapInterface(
                 else -> startingStation == selected
             },
             stationClosures = stationClosures,
+            accessWarnings = accessWarnings,
+            accessLiveFailed = accessLiveFailed,
             night = night,
             stationNightLines = remember(nearbyIds, nightEdges) {
                 nightEdges.asSequence().filter { it.a in nearbyIds || it.b in nearbyIds }.map { it.line }.toSet()
@@ -1424,6 +1522,8 @@ private fun RailMapStationSheet(
     status: RailMapStatus?,
     isStarting: Boolean,
     stationClosures: List<RailStationClosure> = emptyList(),
+    accessWarnings: RailAccessWarnings = RailAccessWarnings(),
+    accessLiveFailed: Boolean = false,
     night: Boolean,
     stationNightLines: Set<String>,
     bundledStationInfo: Map<String, RailStationInfo>,
@@ -1661,6 +1761,12 @@ private fun RailMapStationSheet(
                     val closures = remember(co, stationClosures, station) {
                         stationClosures.filter { it.affects(co.name, station.lookupIds) }
                     }
+                    val accessStops = remember(routes, station) {
+                        routes.mapNotNull { it.stopInfo?.stopId }.ifEmpty { station.lookupIds }.toSet()
+                    }
+                    val accessWarning = remember(accessWarnings, accessStops, co) {
+                        accessWarnings.at(accessStops, co.name)
+                    }
                     LazyColumn(Modifier.fillMaxSize()) {
                         item {
                             val line = co.name
@@ -1704,6 +1810,9 @@ private fun RailMapStationSheet(
                                 }
                             }
                         }
+                        if (accessWarning != null) {
+                            item { RailAccessWarningNotice(accessWarning, accessLiveFailed) }
+                        }
                         items(directions, key = { it.entries.first().routeKey }) { (entries, heading) ->
                             RailMapDepartures(
                                 instance, entries, heading,
@@ -1720,7 +1829,11 @@ private fun RailMapStationSheet(
                             } ?: bundled
                         }.distinct()
                         if (stationDetails.isNotEmpty()) {
-                            item { RailStationDetails(stationDetails, co.name) }
+                            item {
+                                RailStationDetails(
+                                    stationDetails, co.name, accessWarning = accessWarning, accessLiveFailed = accessLiveFailed
+                                )
+                            }
                         }
                         item {
                             Column(
@@ -1805,7 +1918,9 @@ private fun RailStationDetails(
     details: List<RailStationInfo>,
     line: String? = null,
     stepFreeCategory: String? = null,
-    payAsYouGoNote: String? = null
+    payAsYouGoNote: String? = null,
+    accessWarning: RailAccessWarning? = null,
+    accessLiveFailed: Boolean = false
 ) {
     val zones = details.flatMap { it.fareZones }.map { it.trim() }.filter {
         it.isNotEmpty() && !it.equals("NA", ignoreCase = true) && !it.equals("N/A", ignoreCase = true)
@@ -1941,15 +2056,24 @@ private fun RailStationDetails(
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 25.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (hasAccess) {
-                        StepFreeStationIcon(allTrainsAccessible)
+                    if (hasAccess || accessWarning != null) {
+                        StepFreeStationIcon(allTrainsAccessible, accessWarning?.level)
                     } else {
                         PlatformIcon(PlatformIcons.AutoMirrored.Outlined.Accessible, null, Modifier.size(24.dp))
                     }
-                    PlatformText(text = summary, fontSize = 16.sp)
+                    Column {
+                        PlatformText(
+                            text = if (accessWarning == null) summary else "Usual access · $summary",
+                            fontSize = 16.sp
+                        )
+                        if (accessLiveFailed && accessWarning == null) {
+                            PlatformText(text = "Live step-free status unavailable", fontSize = 14.sp)
+                        }
+                    }
                 }
                 TextButton(onClick = { showPlatforms = !showPlatforms }) {
-                    Text(if (showPlatforms) "Hide platform details" else "Show platform details")
+                    val detailsLabel = if (accessWarning == null) "platform details" else "usual platform details"
+                    Text(if (showPlatforms) "Hide $detailsLabel" else "Show $detailsLabel")
                 }
                 AnimatedVisibility(
                     visible = showPlatforms,
@@ -1968,9 +2092,32 @@ private fun RailStationDetails(
 }
 
 @Composable
-private fun StepFreeStationIcon(toTrain: Boolean) {
+private fun RailAccessWarningNotice(warning: RailAccessWarning, lastKnown: Boolean) {
+    val unavailable = warning.level == RailAccessLevel.UNAVAILABLE
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepFreeStationIcon(toTrain = false, accessLevel = warning.level)
+            val label = if (unavailable) "No step-free access" else "Reduced step-free access"
+            Text(if (lastKnown) "$label · Last known" else label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        for (message in warning.messages) {
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun StepFreeStationIcon(toTrain: Boolean, accessLevel: RailAccessLevel? = null) {
+    val icon = when (accessLevel) {
+        RailAccessLevel.REDUCED -> Res.drawable.step_free_reduced
+        RailAccessLevel.UNAVAILABLE -> Res.drawable.step_free_unavailable
+        null -> if (toTrain) Res.drawable.step_free_to_train else Res.drawable.step_free_to_platform
+    }
     Image(
-        painter = painterResource(if (toTrain) Res.drawable.step_free_to_train else Res.drawable.step_free_to_platform),
+        painter = painterResource(icon),
         contentDescription = null,
         modifier = Modifier.size(24.dp)
     )

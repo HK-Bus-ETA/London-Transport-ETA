@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Tube map assets from the attributed Commons SVG and London catalogue.
 
-Requires cairosvg and svgelements. Pass the versioned catalogue JSON file and
+Requires cairosvg, Pillow and svgelements. Pass the versioned catalogue JSON file and
 a Compose resources directory. Night patterns come from TfL's route sequences.
 """
 import argparse
@@ -20,6 +20,8 @@ from math import ceil, floor
 
 import cairosvg
 from svgelements import Matrix, Move, Path as SvgPath, Point
+
+from tube_map_symbols import add_map_symbols
 
 SVG = "http://www.w3.org/2000/svg"
 LINES = {
@@ -91,6 +93,25 @@ def station_label_keys(identifier, extra_suffixes=()):
     while words and words[-1].lower() in {*LINES, "base", "nr", "lo", "lu", "rail", "tube", "acc", *extra_suffixes}:
         words.pop()
         yield key("_".join(words))
+
+
+def use_platform_wheelchair_symbol(root):
+    train = root.find(".//*[@id='wheelchair']")
+    legacy = root.find(".//*[@id='crutch']")
+    platform = ET.fromstring(ET.tostring(train))
+    platform.set("id", "crutch")  # Keep the Commons map's existing station references.
+    circle = platform.find(f"{{{SVG}}}circle")
+    circle.set("style", circle.get("style").replace("fill:#034EA2", "fill:#fff"))
+    for group in platform.findall(f"{{{SVG}}}g"):
+        for paint in ("fill", "stroke"):
+            if group.get(paint) == "white":
+                group.set(paint, "#034EA2")
+    for parent in root.iter(f"{{{SVG}}}defs"):
+        if legacy in list(parent):
+            index = list(parent).index(legacy)
+            parent.remove(legacy)
+            parent.insert(index, platform)
+            break
 
 
 def station_points(root, include_capsules=False):
@@ -317,6 +338,34 @@ def remove_future_stations(root):
                 parent.remove(child)
 
 
+def place_line_labels_behind_stations(root):
+    # The source groups its line names together inside the station text layer.
+    parents = {child: parent for parent in root.iter() for child in parent}
+    label = root.find(f".//{{{SVG}}}text[@class='fbakerloo']")
+    line_names = parents[label]
+    for annotation in line_names.iter(f"{{{SVG}}}tspan"):
+        if (annotation.text or "").strip().casefold() != "(rush hour special)":
+            continue
+        elizabeth_label = parents[annotation]
+        elizabeth_label.set("x", annotation.get("x", "0"))
+        elizabeth_label.set("y", annotation.get("dy", "0"))
+        elizabeth_label.text = (elizabeth_label.text or "").rstrip()
+        elizabeth_label.remove(annotation)
+        break
+    text_parent = parents[line_names]
+    text_parent.remove(line_names)
+    # Retain the original text style and baseline transform inherited from
+    # the enclosing groups when moving the names to their own paint layer.
+    while text_parent is not root:
+        wrapper = ET.Element(text_parent.tag, {k: v for k, v in text_parent.attrib.items() if k != "id"})
+        wrapper.append(line_names)
+        line_names = wrapper
+        text_parent = parents[text_parent]
+    line_names.set("id", "line_names")
+    station_nodes = root.find(".//*[@id='station_nodes']")
+    root.insert(list(root).index(station_nodes), line_names)
+
+
 def label_tokens(root, stations):
     stop_groups = defaultdict(set)
     for stops in stations.values():
@@ -398,7 +447,15 @@ def tag_station_paints(root, stations, edges):
                 continue
             symbol = node.get(href, "").removeprefix("#")
             line = None
-            if node.tag == use and station_symbols.match(symbol):
+            badge_type = node.attrib.pop("data-access-badge", None)
+            badge_services = node.attrib.pop("data-access-services", None)
+            badge_default = node.attrib.pop("data-access-default", None)
+            explicit_stops = node.attrib.pop("data-stop-ids", "").split()
+            if explicit_stops:
+                line = node.attrib.pop("data-symbol-line", None)
+                x, y = (float(node.get(axis, "0")) for axis in ("x", "y"))
+                anchors = []
+            elif node.tag == use and station_symbols.match(symbol):
                 x = float(node.get("x", "0"))
                 y = float(node.get("y", "0"))
                 offsets = (0, *capsule_offsets(symbol)) if symbol.startswith("cap") else (0,)
@@ -418,7 +475,7 @@ def tag_station_paints(root, stations, edges):
                     for i in range(count + 1):
                         point = segment.point(i / count)
                         anchors.append(coordinates(matrix, x + point.x, y + point.y))
-            elif node.findall(circle):
+            elif node.findall(circle) and not any(child.get("data-access-badge") for child in node):
                 # Some compound interchanges draw their capsule, circles and connector as one group.
                 x = y = 0
                 anchors = [coordinates(matrix, x, y)]
@@ -428,7 +485,7 @@ def tag_station_paints(root, stations, edges):
             else:
                 continue
 
-            ids = set()
+            ids = set(explicit_stops)
             for anchor in anchors:
                 candidates = []
                 for point, station in stations.items():
@@ -461,6 +518,9 @@ def tag_station_paints(root, stations, edges):
                 continue
             number = len(tags) + 1
             tags[number] = {"stationStops": sorted(ids)}
+            if badge_type:
+                tags[number].update(accessibilityBadge=badge_type, accessibilityServices=json.loads(badge_services),
+                                    accessibilityDefault=badge_default)
             if line is not None:
                 tags[number]["stationLine"] = line
 
@@ -721,15 +781,7 @@ def write_central_preview(template, output):
                      background_color="white")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("svg", type=Path)
-    parser.add_argument("catalogue", type=Path)
-    parser.add_argument("resources", type=Path)
-    args = parser.parse_args()
-    root = ET.parse(args.svg).getroot()
-    remove_future_stations(root)
-    catalogue = json.loads(args.catalogue.read_text())
+def build_station_index(root, catalogue):
     shapes = track_paths(root)
     anchors = station_points(root)
     tap_anchors = station_points(root, include_capsules=True)
@@ -788,8 +840,44 @@ def main():
         print(f"{line}: {len(matched)} stops, {count}/{len(pairs)} sections, {sum(e['night'] for e in edges if e['line']==line)} night; unmatched: {', '.join(sorted(missing))}")
         if disconnected:
             print("  missing SVG connections:", disconnected)
+    return stations, station_targets, edges
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("svg", type=Path)
+    parser.add_argument("catalogue", type=Path)
+    parser.add_argument("resources", type=Path)
+    parser.add_argument("--reuse-index", type=Path,
+                        help="Keep existing stop positions and route sections when rebuilding artwork.")
+    args = parser.parse_args()
+    root = ET.parse(args.svg).getroot()
+    use_platform_wheelchair_symbol(root)
+    remove_future_stations(root)
+    catalogue = json.loads(args.catalogue.read_text())
+    if args.reuse_index:
+        existing = json.loads(args.reuse_index.read_text())
+        station_records = existing["stations"]
+        stations = {
+            (station["x"], station["y"]): {
+                stop: catalogue["stops"].get(stop, {}).get("name", "New Cross" if stop == "910GNWCRELL" else stop)
+                for stop in station["ids"]
+            }
+            for station in station_records
+        }
+        edges = existing["edges"]
+    else:
+        stations, station_targets, edges = build_station_index(root, catalogue)
+        station_records = center_station_markers(root, [
+            {"x": x, "y": y, "ids": list(stops),
+             "targets": [value for point in sorted(station_targets[x, y]) for value in point]}
+            for (x, y), stops in stations.items()
+        ])
     files = args.resources / "files" / "rail-map"
     files.mkdir(parents=True, exist_ok=True)
+    bundled_levels = Path(__file__).with_name("tube-map-accessibility.json")
+    (files / "access-levels.json").write_text(json.dumps(json.loads(bundled_levels.read_bytes())["stops"],
+                                                        separators=(",", ":")) + "\n")
     ET.register_namespace("", SVG)
     ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
     for element in list(root):
@@ -808,23 +896,38 @@ def main():
         for child in list(element):
             if child.tag in {f"{{{SVG}}}a", f"{{{SVG}}}animate", f"{{{SVG}}}set"}:
                 element.remove(child)
+    if root.find(f"{{{SVG}}}style") is not None:
+        style = root.find(f"{{{SVG}}}style")
+        style.text = style.text.replace("font-family:Arimo", "font-family:Metropolitan Line,Arimo")
+    place_line_labels_behind_stations(root)
+    add_map_symbols(root, stations, edges, args.resources, walk, key, label_text, LINES)
     # Draw a high-resolution preview for the first frame while the SVG and live layers load.
     drawable = args.resources / "drawable"
     drawable.mkdir(parents=True, exist_ok=True)
-    cairosvg.svg2png(bytestring=ET.tostring(root), write_to=str(drawable / "london_rail_map_preview.png"),
-                     output_width=2500, output_height=1320, background_color="white")
     labels, entries = label_tokens(root, stations)
     template, station_tags = map_template(root, labels, stations, edges)
     indexed_map = index_map_regions(template)
-    (files / "map.svg").write_bytes(re.sub(rb' data-rail-station="\d+"', b"", indexed_map))
     write_map_geometry(indexed_map, files / "geometry.json", station_tags)
-    write_central_preview(template, drawable / "london_rail_map_central.png")
+    # Keep only the bundled access state in the fallback SVG and previews.
+    hidden_ids = set()
+    for number, data in station_tags.items():
+        badge = data.get("accessibilityBadge")
+        usual = data.get("accessibilityDefault")
+        if badge == "cross" or (badge == "base" and usual != "no") or (badge == "wheelchair" and usual == "no"):
+            hidden_ids.add(number)
+    static_template = ET.fromstring(template)
+    for parent in static_template.iter():
+        for child in list(parent):
+            if int(child.get("data-rail-station", "0")) in hidden_ids:
+                parent.remove(child)
+    static_bytes = ET.tostring(static_template)
+    (files / "map.svg").write_bytes(re.sub(rb' data-rail-station="\d+"', b"", index_map_regions(static_bytes)))
+    write_central_preview(static_bytes, drawable / "london_rail_map_central.png")
+    cairosvg.svg2png(bytestring=ET.tostring(preview_svg(static_bytes)),
+                     write_to=str(drawable / "london_rail_map_preview.png"),
+                     output_width=2500, output_height=1320, background_color="white")
     (files / "index.json").write_text(json.dumps({
-        "stations": center_station_markers(root, [
-            {"x": x, "y": y, "ids": list(stops),
-             "targets": [value for point in sorted(station_targets[x, y]) for value in point]}
-            for (x, y), stops in stations.items()
-        ]),
+        "stations": station_records,
         "edges": edges,
         "labels": entries,
     }, separators=(",", ":")) + "\n")
