@@ -802,7 +802,7 @@ fun ETAElement(key: String, route: StopIndexedRouteSearchResultEntry, etaResults
             delay((etaUpdateTimes.value[key]?.let { (Shared.ETA_UPDATE_INTERVAL - (System.currentTimeMillis() - it)).coerceAtLeast(0) }?: 0).milliseconds)
         }
         schedule.invoke(true, key) {
-            val result = runBlocking(Dispatchers.IO) { Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND) }
+            val result = runBlocking(Dispatchers.IO) { Registry.getInstance(instance).buildLiveEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND) }
             etaStateFlow.value = result
             etaUpdateTimes.value[key] = System.currentTimeMillis()
             etaResults.value[key] = result
@@ -856,12 +856,7 @@ fun ETAElement(key: String, route: StopIndexedRouteSearchResultEntry, etaResults
                     fontSize = 16F.sp,
                     color = Color(0xFFAAC3D5),
                     lineHeight = lineHeight,
-                    text = if (eta.firstLine.shortText.isScheduled) {
-                        buildAnnotatedString {
-                            append(text)
-                            append("\n(Scheduled)", SpanStyle(fontSize = 8F.scaledSize(instance).sp))
-                        }
-                    } else text
+                    text = text
                 )
             }
         }

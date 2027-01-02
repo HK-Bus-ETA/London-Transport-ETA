@@ -21,9 +21,7 @@
 package com.loohp.londontransporteta.app
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,7 +45,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -177,7 +174,7 @@ import com.loohp.londontransporteta.common.shared.LondonJourneyTimes.indicesFor
 import com.loohp.londontransporteta.common.shared.LondonTrafficSnapshots
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Shared
-import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
+import com.loohp.londontransporteta.common.shared.Shared.getStopListResolvedText
 import com.loohp.londontransporteta.common.utils.FormattedText
 import com.loohp.londontransporteta.common.utils.IO
 import com.loohp.londontransporteta.common.utils.Immutable
@@ -237,7 +234,6 @@ import com.loohp.londontransporteta.compose.applyIf
 import com.loohp.londontransporteta.compose.clickable
 import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
 import com.loohp.londontransporteta.compose.combinedClickable
-import com.loohp.londontransporteta.compose.currentLocalWindowSize
 import com.loohp.londontransporteta.compose.enterPipMode
 import com.loohp.londontransporteta.compose.itemsIndexedPossiblySticky
 import com.loohp.londontransporteta.compose.plainTooltip
@@ -274,7 +270,6 @@ import com.loohp.londontransporteta.utils.checkNotificationPermission
 import com.loohp.londontransporteta.utils.clearColors
 import com.loohp.londontransporteta.utils.copyToClipboard
 import com.loohp.londontransporteta.utils.dp
-import com.loohp.londontransporteta.utils.equivalentDp
 import com.loohp.londontransporteta.utils.fontScaledDp
 import com.loohp.londontransporteta.utils.generateLineTypes
 import com.loohp.londontransporteta.utils.getColor
@@ -1178,7 +1173,7 @@ fun StopEntry(
         )
         Box(
             modifier = Modifier.applyIf(type != ListStopsInterfaceType.TRAFFIC_SNAPSHOTS) {
-                animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessHigh))
+                animateContentSize(animationSpec = tween(durationMillis = 280))
             }
         ) {
             if (expanded) {
@@ -1417,83 +1412,81 @@ fun StopEntryExpansion(
         }
         return
     }
-    val density = LocalDensity.current
-    val window = currentLocalWindowSize
-    var height by remember(density.density, density.fontScale, window) { mutableIntStateOf(0) }
+    val routeLine = routeLineData.value[i]
+    val routeLineWidth = when (routeLine) {
+        is BusRouteLineData -> 60.dp
+        is LondonRailDiagramRow -> routeLine.width
+        else -> 0.dp
+    }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onSizeChanged { height = it.height },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        when (val data = routeLineData.value[i]) {
-            is BusRouteLineData -> {
-                Box(
-                    modifier = Modifier
-                        .requiredSize(60.dp, height.equivalentDp)
-                ) {
-                    BusLineSectionExtension(data)
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.width(routeLineWidth).fillMaxHeight()) {
+                when (routeLine) {
+                    is BusRouteLineData -> BusLineSectionExtension(routeLine)
+                    is LondonRailDiagramRow -> Box(Modifier.padding(start = 10.dp, end = routeLine.labelGap)) {
+                        LondonRailDiagramSection(routeLine, extension = true)
+                    }
+                    else -> Unit
                 }
             }
-            is LondonRailDiagramRow -> Box(Modifier.requiredSize(data.width, height.equivalentDp).padding(start = 10.dp, end = data.labelGap)) {
-                LondonRailDiagramSection(data, extension = true)
-            }
         }
-        when (type) {
-            ListStopsInterfaceType.ETA -> StopEntryExpansionEta(
-                instance = instance,
-                selectedStopState = selectedStopState,
-                selectedBranchState = selectedBranchState,
-                alertCheckRoute = alertCheckRoute,
-                index = index,
-                allStops = allStops,
-                stopData = stopData,
-                routeBranches = routeBranches,
-                routeNumber = routeNumber,
-                co = co,
-
-
-                etaResultsState = etaResultsState,
-                etaUpdateTimesState = etaUpdateTimesState,
-                nextBusPositionState = nextBusPositionState,
-                sheetTypeState = sheetTypeState,
-                togglingAlightReminderState = togglingAlightReminderState
-            )
-            ListStopsInterfaceType.TIMES -> {
-                val timesStartIndex = timesStartIndexState.intValue
-                val origin = allStops.getOrNull(timesStartIndex - 1)
-                val noDirectRailService = if (co.isRail && index > timesStartIndex && origin != null) {
-                    val originBranches = origin.branchIds.ifEmpty { setOf(origin.route) }
-                    val destinationBranches = stopData.branchIds.ifEmpty { setOf(stopData.route) }
-                    originBranches.none { it in destinationBranches }
-                } else false
-                StopEntryExpansionTimes(
+        Box(Modifier.padding(start = routeLineWidth)) {
+            when (type) {
+                ListStopsInterfaceType.ETA -> StopEntryExpansionEta(
+                    instance = instance,
+                    selectedStopState = selectedStopState,
+                    selectedBranchState = selectedBranchState,
+                    alertCheckRoute = alertCheckRoute,
                     index = index,
-                    timesStartIndexState = timesStartIndexState,
-                    times = times[index],
-                    noDirectRailService = noDirectRailService
+                    allStops = allStops,
+                    stopData = stopData,
+                    routeBranches = routeBranches,
+                    routeNumber = routeNumber,
+                    co = co,
+
+
+                    etaResultsState = etaResultsState,
+                    etaUpdateTimesState = etaUpdateTimesState,
+                    nextBusPositionState = nextBusPositionState,
+                    sheetTypeState = sheetTypeState,
+                    togglingAlightReminderState = togglingAlightReminderState
+                )
+                ListStopsInterfaceType.TIMES -> {
+                    val timesStartIndex = timesStartIndexState.intValue
+                    val origin = allStops.getOrNull(timesStartIndex - 1)
+                    val noDirectRailService = if (co.isRail && index > timesStartIndex && origin != null) {
+                        val originBranches = origin.branchIds.ifEmpty { setOf(origin.route) }
+                        val destinationBranches = stopData.branchIds.ifEmpty { setOf(stopData.route) }
+                        originBranches.none { it in destinationBranches }
+                    } else false
+                    StopEntryExpansionTimes(
+                        index = index,
+                        timesStartIndexState = timesStartIndexState,
+                        times = times[index],
+                        noDirectRailService = noDirectRailService
+                    )
+                }
+                ListStopsInterfaceType.TRAFFIC_SNAPSHOTS -> Unit
+                ListStopsInterfaceType.ALIGHT_REMINDER -> StopEntryExpansionAlightReminder(
+                    instance = instance,
+                    selectedStopState = selectedStopState,
+                    selectedBranchState = selectedBranchState,
+                    allStops = allStops,
+                    stopData = stopData,
+                    routeBranches = routeBranches,
+                    routeNumber = routeNumber,
+                    co = co,
+
+
+                    sheetTypeState = sheetTypeState,
+                    togglingAlightReminderState = togglingAlightReminderState,
+                    alightReminderHighlightBlinkState = alightReminderHighlightBlinkState,
+                    alightReminderStateState = alightReminderStateState,
+                    alightReminderTimeLeftState = alightReminderTimeLeftState,
+                    alightReminderStopsLeftState = alightReminderStopsLeftState,
                 )
             }
-            ListStopsInterfaceType.TRAFFIC_SNAPSHOTS -> Unit
-            ListStopsInterfaceType.ALIGHT_REMINDER -> StopEntryExpansionAlightReminder(
-                instance = instance,
-                selectedStopState = selectedStopState,
-                selectedBranchState = selectedBranchState,
-                allStops = allStops,
-                stopData = stopData,
-                routeBranches = routeBranches,
-                routeNumber = routeNumber,
-                co = co,
-
-
-                sheetTypeState = sheetTypeState,
-                togglingAlightReminderState = togglingAlightReminderState,
-                alightReminderHighlightBlinkState = alightReminderHighlightBlinkState,
-                alightReminderStateState = alightReminderStateState,
-                alightReminderTimeLeftState = alightReminderTimeLeftState,
-                alightReminderStopsLeftState = alightReminderStopsLeftState,
-            )
         }
     }
 }
@@ -1590,14 +1583,7 @@ fun StopEntryExpansionEta(
         modifier = Modifier.padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
     ) {
-        var height by remember { mutableIntStateOf(0) }
-        Column(
-            modifier = Modifier
-                .animateContentSize()
-                .requiredHeightIn(min = height.equivalentDp)
-                .onSizeChanged { height = it.height },
-            verticalArrangement = Arrangement.Top
-        ) {
+        Column {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(15.dp, Alignment.Start),
@@ -1861,9 +1847,7 @@ fun StopEntryExpansionTimes(
     var timesStartIndex by timesStartIndexState
 
     Column(
-        modifier = Modifier
-            .padding(vertical = 10.dp)
-            .animateContentSize(),
+        modifier = Modifier.padding(vertical = 10.dp),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -2469,7 +2453,7 @@ fun ETAColumn(
     val refreshEta = suspend {
         val optionsCopy = options?.copy()
         val result = CoroutineScope(etaUpdateScope).async {
-            Registry.getInstance(instance).buildEtaQuery(stopData.stopId, index, co, stopData.route, instance, options).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+            Registry.getInstance(instance).buildLiveEtaQuery(stopData.stopId, index, co, stopData.route, instance, options).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
         }.await()
         if (options == optionsCopy) {
             if (result.isConnectionError) {
@@ -2502,7 +2486,16 @@ fun ETAColumn(
         refreshEta.invoke()
     }
 
-    ETADisplay(modifier, etaState, Shared.etaDisplayMode, co.isTrain, fontSize, lineRange, dynamicLineRange, instance)
+    ETADisplay(modifier, rememberBusPositionEta(etaState), Shared.etaDisplayMode, co.isTrain, fontSize, lineRange, dynamicLineRange, instance)
+}
+
+@Composable
+private fun rememberBusPositionEta(eta: Registry.ETAQueryResult?): Registry.ETAQueryResult? {
+    var resolved by remember(eta) { mutableStateOf(eta) }
+    LaunchedEffect(eta) {
+        eta?.observeBusPositionLabels { resolved = it }
+    }
+    return resolved
 }
 
 @Composable
@@ -2517,7 +2510,7 @@ fun ETADisplay(
     instance: AppActiveContext,
     remarkOnNextLine: Boolean = false
 ) {
-    val resolvedText by remember(lineRange, lines, etaDisplayMode) { derivedStateOf { lineRange.associateWith { lines.getResolvedText(it, etaDisplayMode, instance) } } }
+    val resolvedText by remember(lineRange, lines, etaDisplayMode) { derivedStateOf { lineRange.associateWith { lines.getStopListResolvedText(it, etaDisplayMode, instance) } } }
     val updating by remember(lines) { derivedStateOf { lines == null } }
     var freshness by remember { mutableStateOf(true) }
 

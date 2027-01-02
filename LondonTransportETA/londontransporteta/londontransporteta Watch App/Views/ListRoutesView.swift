@@ -456,9 +456,7 @@ struct ListRoutesEtaView: View {
                                 return text1.asAttributedString(fontSize: 17.scaled(appContext, true)) + text2.asAttributedString(fontSize: 8.scaled(appContext, true))
                             }
                         }()
-                        Text(eta.firstLine.shortText.isScheduled
-                             ? text + "\n(Scheduled)".asAttributedString(fontSize: 7.5.scaled(appContext, true))
-                             : text)
+                        Text(text)
                             .multilineTextAlignment(.trailing)
                             .lineSpacing(0)
                             .frame(alignment: .trailing)

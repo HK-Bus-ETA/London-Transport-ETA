@@ -1647,13 +1647,13 @@ fun PipETAColumn(
     dynamicLineRange: Boolean,
     instance: AppActiveContext
 ) {
-    var etaState: Registry.MergedETAQueryResult<StopIndexedRouteSearchResultEntry>? by remember { mutableStateOf(null) }
+    var etaState: Registry.MergedETAQueryResult<StopIndexedRouteSearchResultEntry>? by remember(routes) { mutableStateOf(null) }
 
     val refreshEta = suspend {
         val result = Registry.MergedETAQueryResult.merge(buildList {
             for (route in routes) {
                 add(CoroutineScope(etaUpdateScope).async {
-                    route to Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+                    route to Registry.getInstance(instance).buildLiveEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
                 })
             }
         }.awaitAll())
@@ -1786,7 +1786,7 @@ fun ETAElement(
         }
         while (true) {
             val result = CoroutineScope(etaUpdateScope).async {
-                Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+                Registry.getInstance(instance).buildLiveEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
             }.await()
             etaState = result
             etaResults.value[key] = result
@@ -1798,7 +1798,7 @@ fun ETAElement(
     }
     RestartEffect {
         val result = CoroutineScope(etaUpdateScope).async {
-            Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+            Registry.getInstance(instance).buildLiveEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
         }.await()
         etaState = result
         etaResults.value[key] = result
@@ -1807,6 +1807,7 @@ fun ETAElement(
         }
     }
 
+    val eta = etaState
     Column (
         modifier = Modifier.applyIf(composePlatform.browserEnvironment) {
             offset(y = 5.dp)
@@ -1814,7 +1815,6 @@ fun ETAElement(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Center
     ) {
-        val eta = etaState
         if (eta != null && !eta.isConnectionError) {
             if (eta.nextScheduledBus !in 0..59) {
                 if (eta.isRailEndOfLine) {
@@ -1834,22 +1834,6 @@ fun ETAElement(
                 }
             } else {
                 val (text, lineHeight) = when {
-                    eta.firstLine.shortText.isScheduled -> buildAnnotatedString {
-                        for (index in 1..3) {
-                            val entry = eta[index]
-                            if (!entry.shortText.isScheduled) continue
-                            if (index > 1) append("\n")
-                            val mode = Shared.etaDisplayMode
-                            if (mode != ETADisplayMode.COUNTDOWN) {
-                                append(eta.getResolvedText(index, mode, instance).resolvedClockTime.string.trim())
-                            }
-                            if (mode == ETADisplayMode.CLOCK_TIME_WITH_COUNTDOWN) append("  ")
-                            if (mode != ETADisplayMode.CLOCK_TIME) {
-                                append("${entry.shortText.first} ${entry.shortText.second}")
-                            }
-                            append(" (Scheduled)", SpanStyle(fontSize = 10.sp * etaTextScale))
-                        }
-                    } to 1.3F.em
                     Shared.etaDisplayMode == ETADisplayMode.COUNTDOWN -> {
                         val (text1, text2) = eta.firstLine.shortText
                         buildAnnotatedString {

@@ -169,6 +169,13 @@ object Shared {
         }
     }
 
+    fun Registry.ETAQueryResult?.getStopListResolvedText(
+        seq: Int, etaDisplayMode: ETADisplayMode, context: AppContext
+    ): Registry.ETALineEntryText {
+        val text = getResolvedText(seq, etaDisplayMode, context)
+        return if (this?.getLine(seq)?.shortText?.isScheduled == true) text.withScheduledRemark() else text
+    }
+
     fun List<Registry.ETALineEntry>.getResolvedText(seq: Int, etaDisplayMode: ETADisplayMode, time: Long, context: AppContext): Registry.ETALineEntryText {
         return this.getOrNull(seq - 1)?.let {
             if (etaDisplayMode.hasClockTime && it.etaRounded >= 0) {

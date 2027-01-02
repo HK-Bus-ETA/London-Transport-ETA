@@ -217,7 +217,7 @@ struct EtaView: AppScreenView {
 
     func ETALine(lines: Registry.ETAQueryResult?, seq: Int) -> some View {
         let baseSize = 20.0
-        let text = Shared().getResolvedText(lines, seq: seq.asInt32(), etaDisplayMode: etaDisplayMode, context: appContext).asAttributedString(defaultFontSize: max(baseSize.scaled(appContext), baseSize.scaled(appContext, seq == 1)))
+        let text = Shared().getStopListResolvedText(lines, seq: seq.asInt32(), etaDisplayMode: etaDisplayMode, context: appContext).asAttributedString(defaultFontSize: max(baseSize.scaled(appContext), baseSize.scaled(appContext, seq == 1)))
         return MarqueeText(
             text: text,
             font: UIFont.metropolitan(ofSize: baseSize.scaled(appContext, true)),

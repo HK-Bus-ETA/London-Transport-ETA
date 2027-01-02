@@ -365,7 +365,9 @@ struct ListStopETAView: View {
                                 return text1.asAttributedString(fontSize: 17.scaled(appContext, true)) + text2.asAttributedString(fontSize: 8.scaled(appContext, true))
                             }
                         }()
-                        Text(text)
+                        Text(eta.firstLine.shortText.isScheduled
+                             ? text + "\n(Scheduled)".asAttributedString(fontSize: 7.5.scaled(appContext, true))
+                             : text)
                             .multilineTextAlignment(.trailing)
                             .lineSpacing(0)
                             .frame(alignment: .trailing)

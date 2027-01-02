@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import re
 import threading
-from time import time
+from time import monotonic, time
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
@@ -119,21 +119,48 @@ class Positions:
             BODS_URL + "?" + urlencode({"operatorRef": "TFLO", "api_key": self.key}),
             headers={"User-Agent": "LondonTransportETA vehicle positions"},
         )
+        failures = 0
+        last_success = None
         while not self.stopping.is_set():
+            started = monotonic()
+            stage = "opening BODS request"
             try:
                 with opener.open(request, timeout=20) as response:
+                    stage = "reading BODS response"
                     payload = response.read(MAX_FEED_BYTES + 1)
+                stage = "checking feed size"
                 if len(payload) > MAX_FEED_BYTES:
                     raise ValueError("feed too large")
+                stage = "parsing feed XML"
                 routes = parse_positions(payload)
+                stage = "checking for valid TfL records"
                 if not routes:
                     raise ValueError("feed has no valid TfL records")
                 with self.condition:
                     self.routes = routes
                     self.condition.notify_all()
+                completed = monotonic()
+                if last_success is None or failures:
+                    logging.info(
+                        "BODS refresh succeeded in %.1fs after %d consecutive failures (%d routes)",
+                        completed - started, failures, len(routes),
+                    )
+                last_success = completed
+                failures = 0
             except (OSError, ValueError, ElementTree.ParseError) as error:
+                failures += 1
+                failed = monotonic()
+                snapshot_status = (
+                    "no successful poll yet" if last_success is None
+                    else f"last successful poll {failed - last_success:.0f}s ago"
+                )
                 # Exception text can contain the request URL and API key.
-                logging.warning("BODS refresh failed (%s %s)", type(error).__name__, getattr(error, "code", ""))
+                status = getattr(error, "code", None)
+                error_label = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
+                logging.warning(
+                    "BODS refresh failed while %s after %.1fs (%s, %d consecutive failures, %s)",
+                    stage, failed - started, error_label, failures, snapshot_status,
+                )
             self.stopping.wait(POLL_SECONDS)
 
 

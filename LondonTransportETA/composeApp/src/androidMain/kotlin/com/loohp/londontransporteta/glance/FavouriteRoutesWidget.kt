@@ -513,7 +513,7 @@ fun RouteStopETAElement(key: String, route: StopIndexedRouteSearchResultEntry, e
         }
         while (true) {
             val result = CoroutineScope(etaUpdateScope).async {
-                Registry.getInstance(instance).buildEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
+                Registry.getInstance(instance).buildLiveEtaQuery(route.stopInfo!!.stopId, route.stopInfoIndex, route.co, route.route!!, instance).query(Shared.ETA_UPDATE_INTERVAL, DateTimeUnit.MILLISECOND)
             }.await()
             etaState = result
             etaResults.value[key] = result
@@ -545,21 +545,6 @@ fun RouteStopETAElement(key: String, route: StopIndexedRouteSearchResultEntry, e
                         contentDescription = "No scheduled departures at this moment",
                         provider = ImageProvider(R.drawable.baseline_schedule_24),
                         colorFilter = ColorFilter.tint(etaColor(instance.context).forGlance())
-                    )
-                }
-            } else if (eta.firstLine.shortText.isScheduled) {
-                for (index in 1..3) {
-                    val entry = eta[index]
-                    if (!entry.shortText.isScheduled) continue
-                    val value = eta.getResolvedText(index, Shared.etaDisplayMode, instance).string.trim()
-                    Text(
-                        text = value,
-                        maxLines = 1,
-                        style = TextDefaults.defaultTextStyle.copy(
-                            fontSize = 10F.sp,
-                            color = widgetTextColor(etaColor(instance.context), instance.context),
-                            textAlign = TextAlign.End
-                        )
                     )
                 }
             } else {

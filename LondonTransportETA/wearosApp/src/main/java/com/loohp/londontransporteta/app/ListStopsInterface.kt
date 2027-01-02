@@ -677,7 +677,12 @@ fun ETAElement(index: Int, stopId: String, route: RouteSearchResultEntry, etaRes
                     fontSize = 16F.sp,
                     color = Color(0xFFAAC3D5),
                     lineHeight = lineHeight,
-                    text = text
+                    text = if (eta.firstLine.shortText.isScheduled) {
+                        buildAnnotatedString {
+                            append(text)
+                            append("\n(Scheduled)", SpanStyle(fontSize = 8F.scaledSize(instance).sp))
+                        }
+                    } else text
                 )
             }
         }

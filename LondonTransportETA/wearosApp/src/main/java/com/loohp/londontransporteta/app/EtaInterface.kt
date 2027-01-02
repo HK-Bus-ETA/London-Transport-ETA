@@ -107,7 +107,7 @@ import com.loohp.londontransporteta.common.objects.resolvedDestWithBranchFormatt
 import com.loohp.londontransporteta.common.shared.Registry
 import com.loohp.londontransporteta.common.shared.Registry.ETAQueryResult
 import com.loohp.londontransporteta.common.shared.Shared
-import com.loohp.londontransporteta.common.shared.Shared.getResolvedText
+import com.loohp.londontransporteta.common.shared.Shared.getStopListResolvedText
 import com.loohp.londontransporteta.common.utils.FormattedText
 import com.loohp.londontransporteta.common.utils.asFormattedText
 import com.loohp.londontransporteta.common.utils.asImmutableList
@@ -514,7 +514,7 @@ fun NextBusText(ambientMode: Boolean, nextBusText: FormattedText, instance: AppA
 
 @Composable
 fun EtaText(ambientMode: Boolean, lines: ETAQueryResult?, seq: Int, etaDisplayMode: ETADisplayMode, instance: AppActiveContext) {
-    val content = lines.getResolvedText(seq, etaDisplayMode, instance).asContentAnnotatedString()
+    val content = lines.getStopListResolvedText(seq, etaDisplayMode, instance).asContentAnnotatedString()
     val baseSize = 16F
     val textSize = baseSize.scaledSize(instance).sp.let { if (seq > 1) it.clamp(max = baseSize.scaledSize(instance).dp) else it }
     var freshness by remember { mutableStateOf(true) }

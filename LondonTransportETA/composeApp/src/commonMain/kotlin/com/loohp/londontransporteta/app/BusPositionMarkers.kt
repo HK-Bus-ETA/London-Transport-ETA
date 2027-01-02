@@ -30,16 +30,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.loohp.londontransporteta.common.objects.Coordinates
+import com.loohp.londontransporteta.common.shared.BusPosition
+import com.loohp.londontransporteta.common.shared.LondonBusPositions
 import com.loohp.londontransporteta.common.utils.currentEpochSeconds
-import com.loohp.londontransporteta.common.utils.getJSONResponse
 import com.loohp.londontransporteta.common.utils.minuteUnit
 import com.loohp.londontransporteta.common.shared.Shared
 import com.loohp.londontransporteta.compose.collectAsStateMultiplatform
-import io.ktor.http.URLBuilder
-import io.ktor.http.path
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import londontransporteta.composeapp.generated.resources.Res
@@ -71,30 +69,10 @@ internal fun rememberLeafletAppFontScript(): String {
     """.trimIndent()
 }
 
-private const val PRODUCTION_BUS_POSITIONS_URL = "https://live.londontransporteta.co.uk"
 private const val BUS_MARKER_ANIMATION_MS = 480
-private const val BUS_POSITION_FRESH_SECONDS = 120
 private const val BUS_POSITION_MAX_AGE_SECONDS = 15 * 60
 internal const val LIVE_BUS_MARKER_COLOR = 0xFFAD1424
 internal const val STALE_BUS_MARKER_COLOR = 0xFF62666E
-
-@Serializable
-internal data class BusPosition(
-    val id: String,
-    val registration: String? = null,
-    val direction: String? = null,
-    val lat: Double,
-    val lng: Double,
-    val recordedAt: Long,
-    val model: String? = null,
-    val powertrain: String? = null,
-    val bearing: Double? = null
-) {
-    val location: Coordinates get() = Coordinates(lat, lng)
-}
-
-@Serializable
-private data class BusPositionResponse(val vehicles: List<BusPosition>)
 
 @Serializable
 data class BusMapMarker(
@@ -115,25 +93,15 @@ data class BusMapMarker(
 @Composable
 internal fun rememberBusPositionMarkers(routeNumber: String?, direction: String): List<BusMapMarker> {
     if (routeNumber == null) return emptyList()
-    val requestUrl = remember(routeNumber) {
-        URLBuilder(PRODUCTION_BUS_POSITIONS_URL).apply {
-            path("bus-positions", routeNumber.uppercase())
-        }.buildString()
-    }
-    val positions by produceState(emptyList<BusPosition>(), requestUrl) {
+    val positions by produceState(emptyList<BusPosition>(), routeNumber) {
         value = emptyList()
         while (isActive) {
-            val response = withTimeoutOrNull(9_000) { getJSONResponse<BusPositionResponse>(requestUrl) }
-            if (response != null) {
-                value = response.vehicles.filter {
-                    it.lat in -90.0..90.0 && it.lng in -180.0..180.0 && it.recordedAt > 0
-                }.distinctBy { it.id }
-            }
+            LondonBusPositions.get(routeNumber)?.let { value = it }
             delay(15_000)
         }
     }
-    var now by remember(requestUrl) { mutableStateOf(currentEpochSeconds) }
-    LaunchedEffect(requestUrl, positions.isNotEmpty()) {
+    var now by remember(routeNumber) { mutableStateOf(currentEpochSeconds) }
+    LaunchedEffect(routeNumber, positions.isNotEmpty()) {
         while (positions.isNotEmpty()) {
             now = currentEpochSeconds
             delay(5_000)
@@ -149,12 +117,17 @@ internal fun rememberBusPositionMarkers(routeNumber: String?, direction: String)
                 age < 3600 -> (age / 60).let { "$it ${minuteUnit(it)} ago" }
                 else -> (age / 3600).let { if (it == 1L) "1 hour ago" else "$it hours ago" }
             }
+            val specifications = listOfNotNull(
+                bus.deckType?.takeIf { it.isNotBlank() },
+                bus.lengthMetres?.takeIf { it.isFinite() && it > 0 }?.let { "$it m" },
+                bus.powertrain?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
             BusMapMarker(
                 bus.id, routeNumber, bus.registration ?: "Registration unavailable",
-                bus.lat, bus.lng, "Updated $ago", age >= BUS_POSITION_FRESH_SECONDS,
+                bus.lat, bus.lng, "Updated $ago", age >= 120,
                 details = listOfNotNull(
                     bus.model?.takeIf { it.isNotBlank() },
-                    bus.powertrain?.takeIf { it.isNotBlank() }
+                    specifications.takeIf { it.isNotEmpty() }
                 ),
                 bearing = bus.bearing?.takeIf { it >= 0.0 && it < 360.0 }
             )

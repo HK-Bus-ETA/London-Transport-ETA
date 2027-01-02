@@ -135,13 +135,52 @@ internal object LondonBusData {
         direction: String,
         stopIndex: Int,
         passes: List<BusStopPass>,
+        originStops: Set<String>,
+        resolvePositions: Boolean,
         destinationsAtStop: (String) -> DestinationIndex
     ): List<Arrival> {
         val predictions = getLineArrivals(lineId)
         val now = currentEpochSeconds
-        return filterBusArrivals(predictions, stopId, direction, stopIndex, passes, destinationsAtStop)
+        val arrivals = filterBusArrivals(predictions, stopId, direction, stopIndex, passes, destinationsAtStop)
             .filter { it.expectedArrival >= now }.sortedBy { it.expectedArrival }
+        // A current prediction at the origin links this ETA to a trip that may not have departed.
+        val departuresByVehicle = predictions.asSequence().filter {
+            it.stopId in originStops && it.direction == direction && it.vehicleId.isNotBlank() && it.expectedArrival >= now
+        }.groupBy { it.vehicleId }
+        val linkedArrivals = arrivals.map { arrival ->
+            val originDeparture = departuresByVehicle[arrival.vehicleId]
+                ?.filter { it.expectedArrival <= arrival.expectedArrival }
+                ?.maxOfOrNull { it.expectedArrival }
+            if (originDeparture == null) arrival else arrival.copy(predictedOriginDeparture = originDeparture)
+        }
+        if (!resolvePositions || linkedArrivals.none { it.predictedOriginDeparture != null }) return linkedArrivals
+        val positions = LondonBusPositions.get(lineId, timeoutMillis = 2_000L).orEmpty()
+        return markBusTripStarts(linkedArrivals, direction, positions)
     }
+
+    fun markBusTripStarts(arrivals: List<Arrival>, direction: String, positions: List<BusPosition>): List<Arrival> {
+        val oppositeDirection = when (direction) {
+            "inbound" -> "outbound"
+            "outbound" -> "inbound"
+            else -> return arrivals
+        }
+        val now = currentEpochSeconds
+        // Older reports can still identify the previous run while TfL predicts the origin departure.
+        val positionsByRegistration = positions.asSequence()
+            .filter { it.recordedAt <= now }
+            .mapNotNull { position ->
+                position.registration?.let(::registrationKey)?.takeIf { it.isNotEmpty() }?.let { it to position }
+            }.groupBy({ it.first }, { it.second })
+        return arrivals.map { arrival ->
+            val position = positionsByRegistration[registrationKey(arrival.vehicleId)]?.singleOrNull()
+            val scheduled = (arrival.predictedOriginDeparture ?: Long.MIN_VALUE) >= now &&
+                position?.direction == oppositeDirection
+            if (scheduled == arrival.awaitingTripStart) arrival else arrival.copy(awaitingTripStart = scheduled)
+        }
+    }
+
+    private fun registrationKey(registration: String): String =
+        registration.filter(Char::isLetterOrDigit).uppercase()
 
     internal fun filterBusArrivals(
         predictions: List<Arrival>,
@@ -480,7 +519,9 @@ internal object LondonBusData {
         val scheduledDeparture: Long? = null,
         val estimatedStationArrival: Long? = null,
         val matchedLineArrival: Long? = null,
-        val atPlatform: Boolean = false
+        val atPlatform: Boolean = false,
+        val awaitingTripStart: Boolean = false,
+        val predictedOriginDeparture: Long? = null
     ) {
         // Retain returned rail predictions after their ETA so the board can show them as arrived.
         fun isCurrentLinePrediction(now: Long, includeArrived: Boolean): Boolean =

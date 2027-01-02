@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import logging
+import math
 import re
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -20,6 +21,7 @@ POWERTRAINS = {
     "hybrid - nrm": "Hybrid",
     "hydrogen": "Hydrogen",
 }
+DECK_TYPES = {"single": "Single", "double": "Double"}
 HEADERS = ("Registration Number", "Bus Type", "Chassis Make and Model", "Body Make and Model")
 
 
@@ -58,9 +60,9 @@ def parse_fleet_rows(sheet, strings):
         if columns is None:
             names = {value: column for column, value in cells.items()}
             if all(header in names for header in HEADERS):
-                columns = [names[header] for header in HEADERS]
+                columns = names
             continue
-        registration, bus_type, chassis, body = (cells.get(column, "") for column in columns)
+        registration, bus_type, chassis, body = (cells.get(columns[header], "") for header in HEADERS)
         plate = normalize_registration(registration)
         if not re.fullmatch(r"[A-Z0-9]{2,8}", plate) or plate.isalpha() or plate.isdigit():
             continue
@@ -71,6 +73,15 @@ def parse_fleet_rows(sheet, strings):
         powertrain = POWERTRAINS.get(bus_type.casefold())
         if powertrain:
             details["powertrain"] = powertrain
+        deck_type = DECK_TYPES.get(cells.get(columns.get("Double or Single Deck"), "").casefold())
+        if deck_type:
+            details["deckType"] = deck_type
+        try:
+            length = float(cells.get(columns.get("Nominal Length (m)"), ""))
+        except ValueError:
+            length = 0
+        if math.isfinite(length) and length > 0:
+            details["lengthMetres"] = length
         if plate in fleet and fleet[plate] != details:
             ambiguous.add(plate)
         fleet[plate] = details
